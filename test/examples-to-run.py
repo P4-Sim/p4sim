@@ -53,6 +53,8 @@ cpp_examples = [
     ("p4-pifo-minrate", "True", "False"),
     ("p4-pifo-minrate --scheduler=strict", "True", "False"),
     ("p4-latency", "True", "False"),
+    ("p4-bottleneck", "True", "False"),
+    ("p4-bottleneck --transfer=128", "True", "False"),
     ("p4-ipv4-animation", "True", "False"),
     ("p4-custom-header-test", "True", "False"),
     ("p4-p2p-custom-header-test", "True", "False"),

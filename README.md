@@ -167,7 +167,7 @@ A switch has two kinds of port, which can be mixed. The port number is the order
 
 ## Examples
 
-[doc/examples.md](doc/examples.md) describes all 42 examples (one more in an ns-3 of Unison with `--enable-mtp`, and one more with `--enable-mpi`), and [doc/tutorials.md](doc/tutorials.md) maps the exercises of [p4lang/tutorials](https://github.com/p4lang/tutorials) to them. A selection, by topic:
+[doc/examples.md](doc/examples.md) describes all 43 examples (one more in an ns-3 of Unison with `--enable-mtp`, and one more with `--enable-mpi`), and [doc/tutorials.md](doc/tutorials.md) maps the exercises of [p4lang/tutorials](https://github.com/p4lang/tutorials) to them. A selection, by topic:
 
 | Topic | Example | Description |
 |---|---|---|
@@ -184,6 +184,7 @@ A switch has two kinds of port, which can be mixed. The port number is the order
 | | `p4-l2-learning` | L2 learning: `P4Controller` fills the tables from the digests of the switch |
 | Queues and congestion | `p4-priority-queues` | Strict-priority queues, with the classification in the P4 program |
 | | `p4-latency` | What makes up the one-way delay through a P4 switch |
+| | `p4-bottleneck` | A 100 Mbps link between two switches, with the queues of a hardware switch at both ends; unlike BMv2 in Mininet, the P4 program sees the whole queue |
 | | `p4-codel`, `p4-red` | Active queue management in the egress, as programmable switches do it: CoDel, and RED with ECN |
 | | `p4-int` | In-band network telemetry (INT-MD over UDP): hop latency and queue of each switch, reported to a collector |
 | | `p4-voq-fabric-throughput` | Throughput of the VOQ + fabric traffic manager |
@@ -212,6 +213,7 @@ For a first look, the [P4sim website](https://mingyumaz.github.io/p4sim/) explai
 | [doc/docker.md](doc/docker.md) | Building and running P4sim in Docker |
 | [doc/examples.md](doc/examples.md) | All examples and the format of their P4 files |
 | [doc/tutorials.md](doc/tutorials.md) | The exercises of p4lang/tutorials, their examples, and the way from Mininet to ns-3 |
+| [doc/mininet-queues.md](doc/mininet-queues.md) | Where packets wait when BMv2 runs in Mininet, measured, and how P4sim models a congested link |
 | [doc/switch.md](doc/switch.md) | Pipeline and queues of the switch, switched-Ethernet ports and host devices, timing on the wire |
 | [doc/latency-model.md](doc/latency-model.md) | Target profiles: per-packet latency of a Tofino-like switch, a zero-buffer cut-through switch, learning tables |
 | [doc/traffic-manager.md](doc/traffic-manager.md) | The VOQ + fabric traffic manager |
