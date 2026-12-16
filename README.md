@@ -16,6 +16,8 @@ P4sim runs P4 programs in the [ns-3 network simulator](https://www.nsnam.org/): 
 
 **Website:** [mingyumaz.github.io/p4sim](https://mingyumaz.github.io/p4sim/) gives an overview of P4sim, the [roadmap](https://mingyumaz.github.io/p4sim/roadmap/) and an animated look [inside the switch](https://mingyumaz.github.io/p4sim/inside/).
 
+**Experiments in one file:** [p4sim-tools](https://github.com/RoboNets-Dresden/p4sim-tools) runs P4sim experiments from one YAML file, without C++: topologies with their routes, custom-header traffic, data-center workloads with flow completion times, telemetry and INT, checks of the results, and parameter sweeps.
+
 P4sim is open-source software licensed under the Apache License 2.0; some files are under GPL-2.0-only (see [License](#license)).
 
 ## Key Features
@@ -199,6 +201,8 @@ A switch has two kinds of port, which can be mixed. The port number is the order
 | | `p4-multithread`, `p4-mpi` | A line of switches in several threads with Unison for ns-3, or in several MPI processes ([doc/parallel.md](doc/parallel.md)) |
 
 The [paper](https://dl.acm.org/doi/10.1145/3747204.3747210) evaluates P4sim with tunnelling (a custom header) and load balancing over several paths.
+
+For experiments without C++, [p4sim-tools](https://github.com/RoboNets-Dresden/p4sim-tools) describes a network, its traffic and the checks of its results in one YAML file and runs it with P4sim, alone or as a sweep over parameters; its [examples](https://github.com/RoboNets-Dresden/p4sim-tools#examples) include leaf-spine networks and fat trees with ECMP, DCTCP and INT.
 
 ---
 
