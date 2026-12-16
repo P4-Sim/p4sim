@@ -246,6 +246,14 @@ build_lib_example(
   LIBRARIES_TO_LINK ${P4SIM_BASE_LIBS}
 )
 
+# 2 hosts, 2 switches - a bottleneck link with the queueing and scheduling of a
+# hardware switch at both ends
+build_lib_example(
+  NAME p4-bottleneck
+  SOURCE_FILES p4-bottleneck.cc
+  LIBRARIES_TO_LINK ${P4SIM_BASE_LIBS}
+)
+
 # L2 learning: the controller fills the tables from the digests of the switch
 build_lib_example(
   NAME p4-l2-learning

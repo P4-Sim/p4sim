@@ -520,6 +520,9 @@ Run any built-in example with::
      - Strict-priority queues, with the classification in the P4 program
    * - ``p4-latency``
      - What makes up the one-way delay through a P4 switch
+   * - ``p4-bottleneck``
+     - A 100 Mbps link between two switches, with the queues of a hardware
+       switch at both ends (``doc/mininet-queues.md``)
    * - ``p4-voq-fabric-throughput``
      - Throughput of the VOQ + fabric traffic manager
 

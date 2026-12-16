@@ -50,6 +50,11 @@ while both senders run at the same time, so the `ecn` exercise asks to start the
 together. In P4sim the congestion starts at a fixed time of the simulation, and the
 examples check the marks and queue depths that it causes.
 
+Mininet also moves most of a queue out of the switch: the link limits its rate in the
+Linux kernel, and BMv2 keeps sending until the kernel stops it, so `enq_qdepth` and
+`deq_timedelta` see only a part of the queue. [mininet-queues.md](mininet-queues.md)
+shows where the packets wait, with measurements, and the example `p4-bottleneck`.
+
 An entry of a runtime file
 
 ```json

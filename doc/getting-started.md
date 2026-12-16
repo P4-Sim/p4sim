@@ -152,7 +152,7 @@ addresses, the traffic, the result. The rules that most first programs miss:
 | | `p4-psa-meter`, `p4-psa-ecmp` | PSA externs (`Meter`, `Counter`, `Hash`) and `P4RuntimeApi` |
 | | `p4-v1model-ipv4-forwarding-bridge` | CSMA and point-to-point links as ports |
 | | `p4-multicast` | multicast groups; your own solution of the p4lang exercise with `--json` |
-| Advanced | `p4-priority-queues`, `p4-latency` | queues and timing |
+| Advanced | `p4-priority-queues`, `p4-latency`, `p4-bottleneck` | queues and timing |
 | | `p4-ecn`, `p4-mri` | queue depth in the P4 program: ECN marks, in-band records |
 | | `p4-int` | in-band network telemetry: headers of the INT specification, clones as reports |
 | | `p4-spine-leaf-topo`, `p4-topo-fattree` | ECMP, generated topologies and tables |
