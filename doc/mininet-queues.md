@@ -72,7 +72,8 @@ itself was not used). The switch was `simple_switch` 1.15.8 (image
 the link s1–h2 is the bottleneck. h1 sends UDP at a constant rate, with
 1000-byte payloads, for 3 s. The egress writes `enq_qdepth` and `deq_timedelta`
 into the payload, and h2 records the one-way delay. The P4sim runs model the
-same network, with output queues of 64 packets as in BMv2.
+same network, with output queues of 64 packets as in BMv2. The scripts of these
+measurements are not part of P4sim; ask the maintainers if you need them.
 
 | Bottleneck, offered load | Setup | One-way delay (median) | Of it in `deq_timedelta` | Packets with `enq_qdepth >= 10` |
 |---|---|---|---|---|
