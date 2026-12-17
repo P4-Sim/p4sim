@@ -9,8 +9,8 @@
 // - c is the length of the port's queue after the last packet left it, which the
 //   egress writes (AifoEgress); C is the queue's capacity (AIFO_CAPACITY, the
 //   switch's QueueBufferSize), and k = 1/8 of it takes any packet (bursts).
-// - A packet enters if c <= k C, or if q <= (C - c) / ((1 - k) C): the fuller the
-//   queue, the smaller the ranks it still takes. Otherwise the ingress drops it.
+// - A packet enters if c <= k C, or if c < C and q <= (C - c) / ((1 - k) C): the
+//   fuller the queue, the smaller the ranks it takes; else the ingress drops it.
 // All packets go into the queue of priority 0. Used by las.p4 and edf.p4: apply
 // Aifo once the rank and the egress port are known, and AifoEgress in the egress.
 

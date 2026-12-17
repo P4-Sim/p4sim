@@ -3,17 +3,17 @@
 
 // SP-PIFO (Alcoz et al., NSDI 2020): a PIFO approximated with the 8 strict-priority
 // queues that an output port already has (ns3::P4StrictPriorityScheduler, the
-// default), in the ingress. Each queue has a bound, the rank of the last packet it
-// took.
+// default), in the ingress. Each queue has a bound, a rank that follows the ranks
+// that arrive; from priority 7 (served first) to priority 0 the bounds never fall.
 // - Push-up: a packet goes into the lowest-priority queue whose bound is at most
 //   its rank, and that bound becomes the packet's rank.
 // - Push-down: a packet with a rank below every bound goes into the highest-
-//   priority queue, and all bounds drop by the difference.
-// The bounds grow from priority 7 (served first) to priority 0 and follow the
-// ranks that arrive. A packet that leaves while a smaller rank waits in a lower-
-// priority queue is an inversion that a PIFO would not make; a push-down is the
-// sign of one. Used by las.p4 and edf.p4: apply SpPifo once the rank and the
-// egress port are known.
+//   priority queue, and all bounds drop by the difference, so a bound need not be
+//   the rank of the last packet that its queue took.
+// A packet that leaves while a smaller rank waits in a lower-priority queue is an
+// inversion that a PIFO would not make. Push-ups and push-downs can both lead to
+// one; sp_pifo_push_downs counts the push-downs, not the inversions. Used by
+// las.p4 and edf.p4: apply SpPifo once the rank and the egress port are known.
 
 #ifndef SP_PIFO_P4
 #define SP_PIFO_P4
