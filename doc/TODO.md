@@ -161,7 +161,9 @@ the run time in the default build.
 
 - **BMv2.**
   - Upstream fix for BMv2's bundled spdlog (`registry.h`), which GCC rejects from
-    C++20 on; until then, P4sim builds with a fixed copy of these headers
+    C++20 on, submitted as
+    [p4lang/behavioral-model#1517](https://github.com/p4lang/behavioral-model/pull/1517);
+    until then, P4sim builds with a fixed copy of these headers
     (`CMakeLists.txt`, `patches/bmv2-spdlog-cxx20.patch`).
   - Upstream fix for BMv2's log macros: `BMLOG_DEBUG` and `BMLOG_TRACE` evaluate
     their arguments (packet IDs, table keys and entries as strings) before the
