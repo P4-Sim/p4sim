@@ -193,8 +193,8 @@ reference to `a` enters the root once the bucket holds the bytes of its packet,
 so the root does not see class A before then, and B goes first even though A
 has priority. Each class may have 32 packets in the queues (`NodeLimits`); more
 are dropped when they arrive, so a held class does not fill the tree, whose
-buffer the classes share. A weight instead of the limit would give A the whole
-port once B stops; the shaper does not. Over twelve seeds A gets 30.0 Mbps in
+buffer the classes share. A weight instead of the limit would let A send all it
+offers once B stops; the shaper does not. Over twelve seeds A gets 30.0 Mbps in
 both phases, and ns-3.49 gives the same numbers; with `--limit=10Mbps` or
 `50Mbps` A gets that limit, with `90Mbps` (more than it sends) what it sends.
 `--burst=3000` lets 3000 bytes of A pass at once after an idle time and leaves

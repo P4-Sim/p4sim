@@ -29,8 +29,8 @@
  *
  * While both send, shaping holds A to the limit and B gets the rest of the
  * port. Without B, A still gets only the limit and the port is idle most of the
- * time: a shaper is not work-conserving, unlike a weight, which would give A
- * the whole port. The rates are those of the Ethernet frames, which the bucket
+ * time: a shaper is not work-conserving, unlike a weight, which would let A send
+ * all it offers. The rates are those of the Ethernet frames, which the bucket
  * counts. --burst lets that many bytes of A pass at once after an idle time;
  * it does not change the rates over a window.
  */
