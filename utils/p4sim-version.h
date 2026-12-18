@@ -38,10 +38,10 @@
 /// The patch version
 #define P4SIM_VERSION_PATCH 0
 /// 1 for the code on main after the release above, 0 in a release
-#define P4SIM_VERSION_DEV 0
+#define P4SIM_VERSION_DEV 1
 
 /// "MAJOR.MINOR.PATCH", and "+dev" after it on main between releases
-#define P4SIM_VERSION_STRING "3.0.0"
+#define P4SIM_VERSION_STRING "3.0.0+dev"
 
 /// The version as one number, MAJOR * 10000 + MINOR * 100 + PATCH (30000 for 3.0.0)
 #define P4SIM_VERSION_NUMBER                                                                       \
