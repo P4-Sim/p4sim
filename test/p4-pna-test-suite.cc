@@ -50,7 +50,7 @@ SendFrame(Ptr<SwitchedEthernetHostDevice> host, Mac48Address to, uint32_t bytes)
 /// The switch dropped a frame: dispose it in the same instant. The event runs
 /// before the ones that the switch schedules after the drop.
 void
-DisposeOnDrop(Ptr<P4SwitchNetDevice> sw, uint32_t* drops, Ptr<const Packet> frame)
+DisposeOnDrop(P4SwitchNetDevice* sw, uint32_t* drops, Ptr<const Packet> frame)
 {
     if ((*drops)++ == 0)
     {
@@ -232,6 +232,81 @@ PnaQueueFullTestCase::DoRun()
 }
 
 /**
+ * The node of the NIC sends a frame of its own through the device
+ * (P4SwitchNetDevice::Send(), as its protocol stack does), which takes 8.1 us
+ * on the 1 Gbps link of port 1. Host 0 sends three frames for port 1 meanwhile.
+ * They wait in the output queue of the port until the frame has left, as on a
+ * v1model or PSA switch. (The NIC looked only at its own frames: it gave each
+ * of the three to the busy port, which dropped it.)
+ */
+class PnaOwnFrameTestCase : public TestCase
+{
+  public:
+    PnaOwnFrameTestCase()
+        : TestCase("pna: frames wait while a frame of the node itself is on the wire")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        SetDataDir(NS_TEST_SOURCEDIR);
+        Ptr<Node> switchNode = CreateObject<Node>();
+        Ptr<P4SwitchNetDevice> sw = CreateObject<P4SwitchNetDevice>();
+        sw->SetAttribute("P4SwitchArch", UintegerValue(P4NIC_ARCH_PNA));
+        sw->SetAttribute(
+            "JsonPath",
+            StringValue(CreateDataDirFilename("p4src/egress_ports/egress_ports_pna.json")));
+        sw->SetAttribute("FlowTablePath", StringValue(""));
+        sw->SetAddress(Mac48Address("00:00:00:00:00:aa"));
+        switchNode->AddDevice(sw);
+
+        const char* macs[] = {"00:00:00:00:00:10", "00:00:00:00:00:01"};
+        const char* rates[] = {"10Gbps", "1Gbps"};
+        std::vector<Ptr<SwitchedEthernetHostDevice>> hosts;
+        for (uint32_t i = 0; i < 2; i++)
+        {
+            Ptr<SwitchedEthernetChannel> channel = CreateObject<SwitchedEthernetChannel>();
+            channel->SetAttribute("DataRate", DataRateValue(DataRate(rates[i])));
+            sw->Attach(channel);
+            Ptr<Node> node = CreateObject<Node>();
+            Ptr<SwitchedEthernetHostDevice> host = CreateObject<SwitchedEthernetHostDevice>();
+            host->SetAddress(Mac48Address(macs[i]));
+            node->AddDevice(host);
+            host->Attach(channel);
+            hosts.push_back(host);
+        }
+        uint32_t frames = 0;
+        uint32_t drops = 0;
+        hosts[1]->TraceConnectWithoutContext("MacRx", MakeBoundCallback(&Count, &frames));
+        sw->TraceConnectWithoutContext("MacTxDrop", MakeBoundCallback(&Count, &drops));
+        sw->Initialize();
+
+        Simulator::Schedule(MicroSeconds(1), [sw, &macs]() {
+            sw->Send(Create<Packet>(1000), Mac48Address(macs[1]), 0x88b5);
+        });
+        for (uint32_t k = 0; k < 3; k++)
+        {
+            Simulator::Schedule(MicroSeconds(2 + k),
+                                &SendFrame,
+                                hosts[0],
+                                Mac48Address(macs[1]),
+                                1000);
+        }
+        Simulator::Stop(MilliSeconds(1));
+        Simulator::Run();
+
+        NS_TEST_EXPECT_MSG_EQ(drops, 0, "The NIC gave a frame to a busy port");
+        NS_TEST_EXPECT_MSG_EQ(frames, 4, "The frame of the node and the three of host 0");
+    }
+
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+};
+
+/**
  * A port that refuses a frame is freed by a PortTxComplete() in the same
  * instant. A switch destroyed in that instant must cancel this event, which
  * points to its PNA core. The switch has one port; the program sends a frame
@@ -270,7 +345,9 @@ class PnaRefusedTeardownTestCase : public TestCase
         sw->Initialize();
 
         uint32_t drops = 0;
-        sw->TraceConnectWithoutContext("MacTxDrop", MakeBoundCallback(&DisposeOnDrop, sw, &drops));
+        // A plain pointer: a Ptr in a callback that the switch holds would keep it alive
+        sw->TraceConnectWithoutContext("MacTxDrop",
+                                       MakeBoundCallback(&DisposeOnDrop, PeekPointer(sw), &drops));
         Simulator::Schedule(MicroSeconds(1),
                             &SendFrame,
                             host,
@@ -361,6 +438,7 @@ static class P4PnaTestSuite : public TestSuite
         AddTestCase(new PnaForwardTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new PnaForwardTestCase("flowtable_pna_cli.txt"), P4SIM_TEST_QUICK);
         AddTestCase(new PnaQueueFullTestCase(), P4SIM_TEST_QUICK);
+        AddTestCase(new PnaOwnFrameTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new PnaRefusedTeardownTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new PnaMissingPrimitivesTestCase(), P4SIM_TEST_QUICK);
     }

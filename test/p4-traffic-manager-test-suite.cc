@@ -592,6 +592,43 @@ class TmPostDequeueDropTest : public TestCase
 };
 
 // ---------------------------------------------------------------------------
+// 11. A disposed traffic manager has no ports: its statistics stay, its
+//     queries return 0 and a late completion signal does nothing. (The queries
+//     read the freed queues: the core disposes of the traffic manager in its
+//     destructor, and a program may hold a Ptr to it for longer.)
+// ---------------------------------------------------------------------------
+class TmDisposedTest : public TestCase
+{
+  public:
+    TmDisposedTest()
+        : TestCase("TM: a disposed traffic manager answers its queries with 0")
+    {
+    }
+
+    void DoRun() override
+    {
+        Ptr<P4TrafficManager> tm = MakeTm(2);
+        tm->SetAttribute("EgressCompletionDriven", BooleanValue(true));
+        NS_TEST_ASSERT_MSG_EQ(Enq(tm, 100, 0, 1, 3), true, "enqueue should succeed");
+        NS_TEST_ASSERT_MSG_EQ(tm->VoqLength(0, 1, 3), 1, "VOQ len == 1");
+
+        tm->Dispose();
+
+        NS_TEST_EXPECT_MSG_EQ(tm->GetNumPorts(), 0, "no ports");
+        NS_TEST_EXPECT_MSG_EQ(tm->VoqLength(0, 1, 3), 0, "VOQ length");
+        NS_TEST_EXPECT_MSG_EQ(tm->VoqBytes(0, 1, 3), 0, "VOQ bytes");
+        NS_TEST_EXPECT_MSG_EQ(tm->InputBufferBytes(0), 0, "input buffer bytes");
+        NS_TEST_EXPECT_MSG_EQ(tm->EgressLength(1, 3), 0, "egress queue length");
+        NS_TEST_EXPECT_MSG_EQ(tm->EgressPortBytes(1), 0, "egress port bytes");
+        NS_TEST_EXPECT_MSG_EQ(tm->EgressQueueBytes(1, 3), 0, "egress queue bytes");
+        NS_TEST_EXPECT_MSG_EQ(tm->RunFabricScheduler().size(), 0, "no grants");
+        tm->NotifyEgressTxComplete(1, TmTxOutcome::TRANSMITTED);
+        NS_TEST_EXPECT_MSG_EQ(tm->GetStats().totalReceived, 1, "the statistics stay");
+        NS_TEST_EXPECT_MSG_EQ(tm->GetStats().totalTransmitted, 0, "nothing was in flight");
+    }
+};
+
+// ---------------------------------------------------------------------------
 // Suite
 // ---------------------------------------------------------------------------
 class P4TrafficManagerTestSuite : public TestSuite
@@ -610,6 +647,7 @@ class P4TrafficManagerTestSuite : public TestSuite
         AddTestCase(new TmEgressStrictPriorityTest, P4SIM_TEST_QUICK);
         AddTestCase(new TmEgressDropTest, P4SIM_TEST_QUICK);
         AddTestCase(new TmPostDequeueDropTest, P4SIM_TEST_QUICK);
+        AddTestCase(new TmDisposedTest, P4SIM_TEST_QUICK);
     }
 };
 
