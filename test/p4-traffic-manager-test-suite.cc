@@ -695,6 +695,55 @@ class TmDisposeInDropTraceTest : public TestCase
 };
 
 // ---------------------------------------------------------------------------
+// 13. A datapath may report the outcome of a frame from the transmit callback
+//     itself, e.g. one that knows at once that it does not send the frame. The
+//     frame is in flight before the callback runs, so the report counts and
+//     the port serves its next frame. (The frame was marked as in flight after
+//     the callback: the report found none, and the port waited for a second
+//     report that never came.)
+// ---------------------------------------------------------------------------
+class TmCompletionInCallbackTest : public TestCase
+{
+  public:
+    TmCompletionInCallbackTest()
+        : TestCase("TM: the transmit callback may report the frame's outcome itself")
+    {
+    }
+
+    void DoRun() override
+    {
+        Ptr<P4TrafficManager> tm = MakeTm(4);
+        tm->SetAttribute("EventDriven", BooleanValue(true));
+        tm->SetAttribute("EgressCompletionDriven", BooleanValue(true));
+
+        uint32_t handedOut = 0;
+        P4TrafficManager* datapath = PeekPointer(tm);
+        tm->SetTransmitCallback(
+            [&handedOut, datapath](uint32_t out, uint8_t, std::unique_ptr<TmPayload>) {
+                handedOut++;
+                datapath->NotifyEgressTxComplete(out,
+                                                 handedOut == 2 ? TmTxOutcome::DROPPED
+                                                                : TmTxOutcome::TRANSMITTED);
+            });
+        for (int i = 0; i < 3; i++)
+        {
+            Enq(tm, 100, 2, 1, 5);
+        }
+
+        Simulator::Run();
+
+        const auto& s = tm->GetStats();
+        NS_TEST_EXPECT_MSG_EQ(handedOut, 3, "every frame left the traffic manager");
+        NS_TEST_EXPECT_MSG_EQ(s.totalTransmitted, 2, "two frames count as transmitted");
+        NS_TEST_EXPECT_MSG_EQ(s.totalDropped, 1, "one as dropped");
+        NS_TEST_EXPECT_MSG_EQ(s.perPortTxBytes[1], 200, "bytes of the two frames");
+        NS_TEST_EXPECT_MSG_EQ(tm->EgressLength(1, 5), 0, "no frame is left");
+
+        Simulator::Destroy();
+    }
+};
+
+// ---------------------------------------------------------------------------
 // Suite
 // ---------------------------------------------------------------------------
 class P4TrafficManagerTestSuite : public TestSuite
@@ -715,6 +764,7 @@ class P4TrafficManagerTestSuite : public TestSuite
         AddTestCase(new TmPostDequeueDropTest, P4SIM_TEST_QUICK);
         AddTestCase(new TmDisposedTest, P4SIM_TEST_QUICK);
         AddTestCase(new TmDisposeInDropTraceTest, P4SIM_TEST_QUICK);
+        AddTestCase(new TmCompletionInCallbackTest, P4SIM_TEST_QUICK);
     }
 };
 

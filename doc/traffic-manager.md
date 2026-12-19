@@ -172,11 +172,12 @@ admitted, 6 is reported by the core after the dequeue:
 
 ## 6. Tests and examples
 
-`./test.py -s p4-traffic-manager` runs 12 unit tests of the TM alone: enqueue and
+`./test.py -s p4-traffic-manager` runs 13 unit tests of the TM alone: enqueue and
 dequeue, priority scheduling, VOQs that share an output, fabric matching, buffer
 drops, delay measurement, event-driven drain, egress strict priority, egress
-drops, the `Drop` trace of a drop after the dequeue, a disposed TM and a TM that the
-sink of its `Drop` trace disposes of. The
+drops, the `Drop` trace of a drop after the dequeue, a disposed TM, a TM that the
+sink of its `Drop` trace disposes of and a datapath that reports a frame's
+outcome from the transmit callback. The
 three examples below check their results and exit with 1 if one is
 wrong; `test.py` runs them with their defaults. Each run starts one simulation,
 because BMv2 cannot be initialised twice in a process.

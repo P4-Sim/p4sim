@@ -680,23 +680,30 @@ P4TrafficManager::EgressServiceEvent(uint32_t outPort)
     m_egressDelayTrace(egressDelay);
     m_totalDelayTrace(totalDelay);
 
-    // Hand the frame to the datapath FIRST; it is counted as transmitted only
-    // after that (self-clocked below, or on the completion signal).
-    if (m_transmitCallback)
-    {
-        m_transmitCallback(outPort, static_cast<uint8_t>(prio), std::move(item.payload));
-    }
-
     if (m_egressCompletionDriven)
     {
         // Completion-driven: the datapath (PHY/MAC) decides when the frame has
         // finished serialising and calls NotifyEgressTxComplete(), which counts
         // it and serves the next frame.  The port stays marked busy meanwhile.
+        // The frame is in flight before the datapath gets it: a datapath that
+        // knows at once that it does not send the frame may report so from
+        // the callback, and the port must not wait for a second report.
         m_egressInFlight[outPort] = true;
         m_inFlightBytes[outPort] = sizeBytes;
         m_inFlightPrio[outPort] = static_cast<uint8_t>(prio);
         m_inFlightIn[outPort] = inPort;
+        if (m_transmitCallback)
+        {
+            m_transmitCallback(outPort, static_cast<uint8_t>(prio), std::move(item.payload));
+        }
         return;
+    }
+
+    // Hand the frame to the datapath FIRST; it is counted as transmitted only
+    // after that.
+    if (m_transmitCallback)
+    {
+        m_transmitCallback(outPort, static_cast<uint8_t>(prio), std::move(item.payload));
     }
 
     // Self-clocked: count the frame as transmitted and re-arm after this port's
