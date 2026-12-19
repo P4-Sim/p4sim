@@ -73,6 +73,20 @@ CountFrame(uint32_t* count, Ptr<const Packet>)
     (*count)++;
 }
 
+/// Records the packet type and size of a frame in the promiscuous callback
+bool
+RecordPromiscuous(std::vector<std::pair<NetDevice::PacketType, uint32_t>>* frames,
+                  Ptr<NetDevice>,
+                  Ptr<const Packet> packet,
+                  uint16_t,
+                  const Address&,
+                  const Address&,
+                  NetDevice::PacketType type)
+{
+    frames->emplace_back(type, packet->GetSize());
+    return true;
+}
+
 /**
  * A SimpleNetDevice with a PhyTxDrop trace but no PhyTxEnd, as P4sim's
  * SwitchedEthernetHostDevice: it reports the frames it drops, not the end of
@@ -984,6 +998,101 @@ class BridgePortRefusedTestCase : public TestCase
     }
 };
 
+/**
+ * The promiscuous callback of a P4 switch with a P4 program gets every frame
+ * that arrives, as that of a CsmaNetDevice and of the switch in NIC mode
+ * (switched-ethernet-host): without the Ethernet header, and with what the
+ * frame is to the switch's address. Host 0 (switched Ethernet) and host 1
+ * (CSMA, a bridge port) each send a frame to another host, a broadcast, a
+ * frame to the switch and a multicast. (The frames of the switched-Ethernet
+ * port came with the header, those of the bridge port without it, and all of
+ * them as PACKET_OTHERHOST.)
+ */
+class SwitchPromiscuousTestCase : public TestCase
+{
+  public:
+    SwitchPromiscuousTestCase()
+        : TestCase("The promiscuous callback of a switch gets every frame, with its packet type")
+    {
+    }
+
+  private:
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+
+    void DoRun() override
+    {
+        SetDataDir(NS_TEST_SOURCEDIR);
+        Ptr<Node> switchNode = CreateObject<Node>();
+        Ptr<Node> node0 = CreateObject<Node>();
+        Ptr<Node> node1 = CreateObject<Node>();
+
+        Ptr<P4SwitchNetDevice> sw = CreateObject<P4SwitchNetDevice>();
+        sw->SetAttribute("P4SwitchArch", UintegerValue(P4SWITCH_ARCH_V1MODEL));
+        sw->SetAttribute(
+            "JsonPath",
+            StringValue(CreateDataDirFilename("p4src/egress_ports/egress_ports_v1model.json")));
+        sw->SetAttribute("FlowTablePath", StringValue(""));
+        switchNode->AddDevice(sw);
+
+        Ptr<SwitchedEthernetChannel> channel = CreateObject<SwitchedEthernetChannel>();
+        sw->Attach(channel);
+        Ptr<SwitchedEthernetHostDevice> host0 = CreateObject<SwitchedEthernetHostDevice>();
+        host0->SetAddress(Mac48Address("00:00:00:00:00:10"));
+        node0->AddDevice(host0);
+        host0->Attach(channel);
+
+        CsmaHelper csma;
+        NetDeviceContainer csmaDevs = csma.Install(NodeContainer(switchNode, node1));
+        sw->AddBridgePort(csmaDevs.Get(0));
+        Ptr<NetDevice> host1 = csmaDevs.Get(1);
+
+        const Mac48Address address("00:00:00:00:00:aa");
+        sw->SetAddress(address);
+        std::vector<std::pair<NetDevice::PacketType, uint32_t>> frames;
+        sw->SetPromiscReceiveCallback(MakeBoundCallback(&RecordPromiscuous, &frames));
+        sw->Initialize();
+
+        // The program drops all of them but the first one (no host has
+        // 00:00:00:00:00:02): the callback gets a frame as it arrives
+        const Mac48Address destinations[] = {Mac48Address("00:00:00:00:00:02"),
+                                             Mac48Address::GetBroadcast(),
+                                             address,
+                                             Mac48Address::GetMulticast(Ipv4Address("239.1.1.1"))};
+        Time at = MilliSeconds(1);
+        for (const Ptr<NetDevice>& host : {Ptr<NetDevice>(host0), host1})
+        {
+            for (const Mac48Address& destination : destinations)
+            {
+                Simulator::Schedule(at, [host, destination]() {
+                    host->Send(Create<Packet>(PAYLOAD), destination, 0x88b5);
+                });
+                at += MilliSeconds(1);
+            }
+        }
+        Simulator::Stop(at);
+        Simulator::Run();
+
+        const NetDevice::PacketType types[] = {NetDevice::PACKET_OTHERHOST,
+                                               NetDevice::PACKET_BROADCAST,
+                                               NetDevice::PACKET_HOST,
+                                               NetDevice::PACKET_MULTICAST};
+        NS_TEST_ASSERT_MSG_EQ(frames.size(), 8, "Frames to the promiscuous callback");
+        for (size_t i = 0; i < frames.size(); i++)
+        {
+            const char* port = i < 4 ? "switched-Ethernet port" : "bridge port";
+            NS_TEST_EXPECT_MSG_EQ(frames[i].first,
+                                  types[i % 4],
+                                  port << ": packet type of frame " << i % 4);
+            NS_TEST_EXPECT_MSG_EQ(frames[i].second,
+                                  PAYLOAD,
+                                  port << ": header left on frame " << i % 4);
+        }
+    }
+};
+
 static class P4BridgePortTestSuite : public TestSuite
 {
   public:
@@ -1009,5 +1118,6 @@ static class P4BridgePortTestSuite : public TestSuite
         AddTestCase(new BridgePortLinkDownTestCase(true, 2), P4SIM_TEST_QUICK);
         AddTestCase(new BridgePortCsmaDetachedTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new BridgePortRefusedTestCase(), P4SIM_TEST_QUICK);
+        AddTestCase(new SwitchPromiscuousTestCase(), P4SIM_TEST_QUICK);
     }
 } g_p4BridgePortTestSuite;
