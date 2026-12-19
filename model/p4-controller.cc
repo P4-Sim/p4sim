@@ -1680,7 +1680,7 @@ void P4Controller::RegisterRead(uint32_t index, const std::string &registerName,
   if (status == 0) {
     NS_LOG_INFO("RegisterRead succeeded: switch "
                 << index << ", register [" << registerName << "], index "
-                << regIndex << ", value = " << value);
+                << regIndex << ", value = " << *value);
   } else {
     NS_LOG_ERROR("RegisterRead failed for switch "
                  << index << ", register [" << registerName << "], index "

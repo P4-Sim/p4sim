@@ -611,7 +611,9 @@ class P4ProgramCore : public bm::Switch
     std::atomic<int64_t> m_clock{0};          //!< SimulationNow() last read, in time steps
     bool m_threadClocks{false};               //!< the simulator has a clock per thread
     uint32_t m_nodeId{Simulator::NO_CONTEXT}; //!< ID of the switch's node, if it has one
-    bm::TargetParserBasic* m_argParser;       //!< Structure of parsers
+    /// No parser for the options of a target: InitFromCommandLineOptions()
+    /// takes BMv2's own options only
+    bm::TargetParserBasic* m_argParser{nullptr};
 
     /**
      * @brief Register the Thrift services of this switch, guarded (see
