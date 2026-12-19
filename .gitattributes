@@ -1,0 +1,6 @@
+# P4sim is built and run on Linux, also from a Windows checkout (WSL, Docker).
+# Text files keep LF line endings in every checkout: with the CRLF that Git for
+# Windows writes by default (core.autocrlf), install.sh and the other scripts
+# do not start ("bad interpreter"), and every line of the other files ends in a
+# carriage return.
+* text=auto eol=lf
