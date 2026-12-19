@@ -489,9 +489,11 @@ StfTestCase::DoRun()
 /**
  * What loop.stf cannot check about the limit of P4SwitchCore::MAX_REENTRIES:
  * frames that go back into the pipeline without end give one warning per
- * switch, also on the VOQ path; and a loop in which time goes on is no such
+ * switch; and a loop in which time goes on is no such
  * loop: with PipelineDelay or SwitchRate, each pass takes time, and a frame
- * that goes back more often than the limit still leaves. Mirroring session 5
+ * that goes back more often than the limit still leaves. So does a frame that
+ * is recirculated or cloned at the egress on the VOQ path, where each pass
+ * crosses the fabric and takes its transfer time. Mirroring session 5
  * sends the clones to port 1. Host 0 sends two frames of
  * p4src/loop (v1model) at 1 and 2 ms, and at 3 ms one that the program
  * forwards at once. The simulation runs on a thread with a stack of 1 MB:
@@ -1172,12 +1174,13 @@ static class P4PacketTestSuite : public TestSuite
                  0x9002,
                  0xffff,
                  false},
-                {"frames recirculated without end on the VOQ path: dropped, one warning",
+                {"on the VOQ path, a pass takes the fabric's time: frames recirculated 5000 "
+                 "times leave",
                  "EnableVoqFabric",
                  "true",
                  0x9002,
-                 0xffff,
-                 false},
+                 5000,
+                 true},
                 {"with PipelineDelay, frames recirculated 5000 times leave",
                  "PipelineDelay",
                  "1us",
@@ -1197,13 +1200,13 @@ static class P4PacketTestSuite : public TestSuite
                  0x9003,
                  0xffff,
                  false},
-                {"frames cloned at the egress and dropped without end on the VOQ path: no clone "
-                 "left, one warning",
+                {"on the VOQ path, a pass takes the fabric's time: frames cloned at the egress "
+                 "5000 times leave",
                  "EnableVoqFabric",
                  "true",
                  0x9003,
-                 0xffff,
-                 false},
+                 5000,
+                 true},
                 {"with PipelineDelay, frames cloned at the egress 5000 times leave",
                  "PipelineDelay",
                  "1us",

@@ -413,7 +413,7 @@ class P4TrafficManager : public Object
 
     // Timing configuration (used by later phases; part of the config surface).
     DataRate m_portRate;
-    DataRate m_fabricRate;
+    DataRate m_fabricRate; ///< sets the least time between two fabric rounds (m_fabricFreeAt)
     Time m_ingressPipelineDelay;
     Time m_fabricArbitrationDelay;
     Time m_egressPipelineDelay;
@@ -438,6 +438,7 @@ class P4TrafficManager : public Object
     // ---- Event-driven scheduling state ----
     bool m_fabricScheduled{false};        ///< a fabric round is pending
     EventId m_fabricEvent;                ///< pending fabric-round event
+    Time m_fabricFreeAt{0};               ///< end of the transfer of the last fabric round
     std::vector<bool> m_egressBusy;       ///< [out] port is serialising
     std::vector<EventId> m_egressEvent;   ///< [out] pending egress-service event
     TransmitCallback m_transmitCallback;  ///< delivery hook (set by integration)
