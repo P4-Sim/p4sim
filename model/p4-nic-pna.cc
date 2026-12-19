@@ -344,6 +344,15 @@ P4PnaNic::ScheduleTxIfNeeded(uint32_t port)
     {
         return; // PortTxComplete() sends the next frame
     }
+    // As P4QueuedCore::TransmitterFree(): the port may send a frame that did
+    // not come from here, one of the node's protocol stack
+    // (P4SwitchNetDevice::Send()). The port would drop a frame now; its end
+    // comes through PortTxComplete() too.
+    Ptr<SwitchedEthernetChannel> channel = m_switchNetDevice->GetPortChannel(port);
+    if (channel && channel->IsBusy(m_switchNetDevice->GetPortDeviceId(port)))
+    {
+        return;
+    }
     QueuedFrame frame = std::move(pstate.queue.front());
     pstate.queue.pop_front();
     if (m_switchNetDevice->HasQueueTraceSinks())
