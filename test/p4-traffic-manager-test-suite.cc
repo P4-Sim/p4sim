@@ -525,6 +525,71 @@ class TmEgressDropTest : public TestCase
 };
 
 // ---------------------------------------------------------------------------
+// 10. A frame dropped after its dequeue fires the Drop trace
+// ---------------------------------------------------------------------------
+class TmPostDequeueDropTest : public TestCase
+{
+  public:
+    TmPostDequeueDropTest()
+        : TestCase("TM: a frame dropped after its dequeue fires the Drop trace")
+    {
+    }
+
+    void DoRun() override
+    {
+        Ptr<P4TrafficManager> tm = MakeTm(4);
+        tm->SetAttribute("EventDriven", BooleanValue(true));
+        tm->SetAttribute("EgressCompletionDriven", BooleanValue(true));
+        tm->TraceConnectWithoutContext("Drop", MakeCallback(&TmPostDequeueDropTest::OnDrop, this));
+
+        // The datapath gets the frame and reports that it did not send it, as
+        // a switch whose egress pipeline drops the packet
+        tm->SetTransmitCallback([tm](uint32_t out, uint8_t, std::unique_ptr<TmPayload>) {
+            Simulator::ScheduleNow(&P4TrafficManager::NotifyEgressTxComplete,
+                                   tm,
+                                   out,
+                                   TmTxOutcome::DROPPED);
+        });
+        Enq(tm, 100, 2, 1, 5);
+
+        Simulator::Run();
+
+        const auto& s = tm->GetStats();
+        NS_TEST_ASSERT_MSG_EQ(s.totalDropped, 1, "the frame counts as dropped");
+        NS_TEST_ASSERT_MSG_EQ(
+            s.dropsByReason[static_cast<size_t>(TmDropReason::EGRESS_POST_DEQUEUE_DROP)],
+            1,
+            "EGRESS_POST_DEQUEUE_DROP counter == 1");
+        NS_TEST_ASSERT_MSG_EQ(m_drops, 1, "the Drop trace fired once");
+        NS_TEST_ASSERT_MSG_EQ(m_in, 2, "the trace names the input port");
+        NS_TEST_ASSERT_MSG_EQ(m_out, 1, "the trace names the output port");
+        NS_TEST_ASSERT_MSG_EQ(m_prio, 5, "the trace names the priority");
+        NS_TEST_ASSERT_MSG_EQ(m_bytes, 100, "the trace names the size");
+
+        Simulator::Destroy();
+    }
+
+  private:
+    void OnDrop(uint8_t reason, uint32_t in, uint32_t out, uint8_t prio, uint32_t bytes)
+    {
+        if (reason == static_cast<uint8_t>(TmDropReason::EGRESS_POST_DEQUEUE_DROP))
+        {
+            m_drops++;
+            m_in = in;
+            m_out = out;
+            m_prio = prio;
+            m_bytes = bytes;
+        }
+    }
+
+    uint32_t m_drops{0}; ///< Drop traces with EGRESS_POST_DEQUEUE_DROP
+    uint32_t m_in{0};    ///< the input port of the last one
+    uint32_t m_out{0};   ///< its output port
+    uint32_t m_prio{0};  ///< its priority
+    uint32_t m_bytes{0}; ///< its size
+};
+
+// ---------------------------------------------------------------------------
 // Suite
 // ---------------------------------------------------------------------------
 class P4TrafficManagerTestSuite : public TestSuite
@@ -542,6 +607,7 @@ class P4TrafficManagerTestSuite : public TestSuite
         AddTestCase(new TmEventDrivenDrainTest, P4SIM_TEST_QUICK);
         AddTestCase(new TmEgressStrictPriorityTest, P4SIM_TEST_QUICK);
         AddTestCase(new TmEgressDropTest, P4SIM_TEST_QUICK);
+        AddTestCase(new TmPostDequeueDropTest, P4SIM_TEST_QUICK);
     }
 };
 

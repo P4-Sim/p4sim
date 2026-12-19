@@ -225,6 +225,7 @@ P4TrafficManager::DoDispose()
     m_egressInFlight.clear();
     m_inFlightBytes.clear();
     m_inFlightPrio.clear();
+    m_inFlightIn.clear();
     Object::DoDispose();
 }
 
@@ -282,6 +283,7 @@ P4TrafficManager::AllocateStructures()
     m_egressInFlight.assign(n, false);
     m_inFlightBytes.assign(n, 0);
     m_inFlightPrio.assign(n, 0);
+    m_inFlightIn.assign(n, 0);
 
     m_globalBufferBytes = 0;
     m_stats.perPortTxBytes.assign(n, 0);
@@ -679,6 +681,7 @@ P4TrafficManager::EgressServiceEvent(uint32_t outPort)
         m_egressInFlight[outPort] = true;
         m_inFlightBytes[outPort] = sizeBytes;
         m_inFlightPrio[outPort] = static_cast<uint8_t>(prio);
+        m_inFlightIn[outPort] = inPort;
         return;
     }
 
@@ -730,6 +733,12 @@ P4TrafficManager::NotifyEgressTxComplete(uint32_t outPort, TmTxOutcome outcome)
         NS_LOG_WARN("Egress frame not sent on port " << outPort << " (dropped after dequeue)");
         m_stats.totalDropped++;
         m_stats.dropsByReason[static_cast<size_t>(TmDropReason::EGRESS_POST_DEQUEUE_DROP)]++;
+        // As every other drop: the Drop trace sees what totalDropped counts
+        m_dropTrace(static_cast<uint8_t>(TmDropReason::EGRESS_POST_DEQUEUE_DROP),
+                    m_inFlightIn[outPort],
+                    outPort,
+                    prio,
+                    m_inFlightBytes[outPort]);
         break;
     }
 

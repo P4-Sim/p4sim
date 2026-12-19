@@ -446,6 +446,7 @@ class P4TrafficManager : public Object
     std::vector<bool> m_egressInFlight;    ///< [out] a frame is on the wire
     std::vector<uint32_t> m_inFlightBytes; ///< [out] size of the in-flight frame
     std::vector<uint8_t> m_inFlightPrio;   ///< [out] priority of the in-flight frame
+    std::vector<uint32_t> m_inFlightIn;    ///< [out] input port of the in-flight frame
 
     uint64_t m_nextUid{0};
     TmStats m_stats;
