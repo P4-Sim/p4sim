@@ -216,6 +216,12 @@ P4TrafficManager::DoDispose()
         ev.Cancel();
     }
     m_transmitCallback = nullptr;
+    // No ports from here on: a query or a completion signal that comes later
+    // finds no valid port, instead of reading the queues freed below
+    m_numPorts = 0;
+    m_fabricScheduled = false;
+    m_egressBusy.clear();
+    m_egressEvent.clear();
     m_voq.clear();
     m_egress.clear();
     m_voqBytes.clear();

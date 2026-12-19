@@ -104,7 +104,8 @@ p4.SetDeviceAttribute("EnableVoqFabric", BooleanValue(true));
 At start-up the core creates the TM for the number of ports, sets `PortRate` to
 the `DataRate` of port 0's channel, connects the `TransmitCallback` to its send
 path, and sets `EventDriven` and `EgressCompletionDriven`. It disposes of the TM
-before it is destroyed itself.
+before it is destroyed itself. A disposed TM has no ports: a program that still
+holds a `Ptr` to it can read its statistics, and its queue queries return 0.
 
 ## 4. Attributes
 
@@ -165,10 +166,11 @@ admitted, 6 is reported by the core after the dequeue:
 
 ## 6. Tests and examples
 
-`./test.py -s p4-traffic-manager` runs 9 unit tests of the TM alone: enqueue and
+`./test.py -s p4-traffic-manager` runs 11 unit tests of the TM alone: enqueue and
 dequeue, priority scheduling, VOQs that share an output, fabric matching, buffer
-drops, delay measurement, event-driven drain, egress strict priority and egress
-drops. The three examples below check their results and exit with 1 if one is
+drops, delay measurement, event-driven drain, egress strict priority, egress
+drops, the `Drop` trace of a drop after the dequeue and a disposed TM. The
+three examples below check their results and exit with 1 if one is
 wrong; `test.py` runs them with their defaults. Each run starts one simulation,
 because BMv2 cannot be initialised twice in a process.
 
