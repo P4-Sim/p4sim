@@ -23,13 +23,12 @@
 
 #include <bm/bm_sim/dev_mgr.h>
 #include <bm/bm_sim/logger.h>
+#include <bm/config.h>
 #include <cstdlib>
 #include <fcntl.h>
 #include <filesystem>
 #include <fstream>
 #include <map>
-#include <nanomsg/nn.h>
-#include <nanomsg/pubsub.h>
 #include <netinet/in.h>
 #include <set>
 #include <sstream>
@@ -37,6 +36,15 @@
 #include <thread>
 #include <unistd.h>
 #include <vector>
+
+// The test of nanomsg's socket limit calls nanomsg itself, which P4sim
+// otherwise uses only through BMv2: it needs nanomsg's headers and library
+// (P4SIM_HAVE_NANOMSG, from CMakeLists.txt) and a BMv2 built with nanomsg
+#if defined(P4SIM_HAVE_NANOMSG) && defined(BM_NANOMSG_ON)
+#define P4SIM_TEST_NANOMSG_LIMIT
+#include <nanomsg/nn.h>
+#include <nanomsg/pubsub.h>
+#endif
 
 using namespace ns3;
 
@@ -283,6 +291,7 @@ class P4ThriftPortTestCase : public P4TestCase
     }
 };
 
+#ifdef P4SIM_TEST_NANOMSG_LIMIT
 /**
  * \ingroup p4sim-tests
  * nanomsg has 512 sockets for a process, and BMv2 opens one per switch, for the
@@ -290,7 +299,8 @@ class P4ThriftPortTestCase : public P4TestCase
  * that socket; BMv2 alone would end the process with an uncaught nn::exception.
  * The test takes the sockets that nanomsg has left instead of starting 512
  * switches. A switch with the socket knows its address, as BMv2's
- * bm_mgmt_get_info reports it.
+ * bm_mgmt_get_info reports it. (Not built without nanomsg's headers, or with a
+ * BMv2 that was built without nanomsg and so opens no such socket.)
  */
 class P4NanomsgSocketLimitTestCase : public P4TestCase
 {
@@ -364,6 +374,7 @@ class P4NanomsgSocketLimitTestCase : public P4TestCase
                               "A switch has no notification socket, although nanomsg has one");
     }
 };
+#endif // P4SIM_TEST_NANOMSG_LIMIT
 
 /**
  * \ingroup p4sim-tests
@@ -845,7 +856,9 @@ class P4simTestSuite : public TestSuite
                     P4SIM_TEST_QUICK);
         AddTestCase(new P4NoBmv2PortsTestCase, P4SIM_TEST_QUICK);
         AddTestCase(new P4ThriftPortTestCase, P4SIM_TEST_QUICK);
+#ifdef P4SIM_TEST_NANOMSG_LIMIT
         AddTestCase(new P4NanomsgSocketLimitTestCase, P4SIM_TEST_QUICK);
+#endif
         AddTestCase(new P4BmLogLevelTestCase, P4SIM_TEST_QUICK);
         AddTestCase(new P4BmLogLevelDefaultTestCase, P4SIM_TEST_QUICK);
         AddTestCase(new P4FlowTableErrorsTestCase, P4SIM_TEST_QUICK);

@@ -67,6 +67,13 @@ if(PKG_CONFIG_FOUND)
   endforeach()
 endif()
 
+# P4sim uses nanomsg only through BMv2. One test calls it directly
+# (test/p4sim-test-suite.cc, the socket limit of nanomsg) and is built only if
+# nanomsg's own headers and library are here.
+if(nanomsg_FOUND)
+  add_compile_definitions(P4SIM_HAVE_NANOMSG)
+endif()
+
 # P4sim needs BMv2 1.15.8 or newer: its multicast passes BMv2's packet
 # replication engine the hash that selects the member port of a LAG
 # (McSimplePre::McIn::hash), which 1.15.8 added. Without it P4sim does not
