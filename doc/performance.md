@@ -261,7 +261,10 @@ and 2.84 s, k=8: 29.7 s and 25.8 s, k=16: 36.0 s and 33.9 s).
   `/proc/sys/net/ipv4/ip_local_port_range`): room for 23678 switches; before,
   for 1000. The search stops there because a switch only reserves its port, and
   its Thrift server listens on it later: in between, an outgoing connection of
-  any program could get such a port, and the server could not listen. These
+  any program could get such a port, and the server could not listen. The
+  search has 1000 ports at least, as before: where outgoing connections start
+  close above the base (an `ip_local_port_range` of `10000 65535`), it goes on
+  into their ports. These
   ports are not those of the simulated packets: a switch whose Thrift server
   listens on port 12000 and a `CustomP2PNetDevice` that tags the packets for
   port 12000 (`CustomDstPortMin`, `CustomDstPortMax`) do not meet;

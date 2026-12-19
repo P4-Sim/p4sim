@@ -31,6 +31,7 @@
 #include <nanomsg/nn.h>
 #include <nanomsg/pubsub.h>
 #include <netinet/in.h>
+#include <set>
 #include <sstream>
 #include <sys/socket.h>
 #include <thread>
@@ -217,6 +218,8 @@ class P4NoBmv2PortsTestCase : public P4TestCase
 /**
  * \ingroup p4sim-tests
  * Thrift ports: unique per switch, and a port another program listens on is skipped.
+ * The search has 1000 ports at least: from a base close below the ports that
+ * the system gives to outgoing connections, it goes on into them.
  * (An explicit ThriftPort is not tested here: picking a free port and then requesting
  * it races with other test processes.)
  */
@@ -251,6 +254,32 @@ class P4ThriftPortTestCase : public P4TestCase
         ::unsetenv("P4SIM_THRIFT_PORT_BASE");
         ::close(sock);
         NS_TEST_EXPECT_MSG_GT(c->GetThriftPort(), busy, "A port in use was not skipped");
+
+        // A base two ports below those of outgoing connections, where the
+        // search stops unless that leaves it fewer than 1000 ports: it goes on
+        // (the third switch found no port, which stops the program)
+        int local = 32768;
+        std::ifstream range("/proc/sys/net/ipv4/ip_local_port_range");
+        int first = 0;
+        // (not a start in the last ports, where the search ends at port 65535)
+        if (range >> first && first > 2 && first <= 64000)
+        {
+            local = first;
+        }
+        ::setenv("P4SIM_THRIFT_PORT_BASE", std::to_string(local - 2).c_str(), 1);
+        std::vector<Ptr<P4SwitchNetDevice>> switches;
+        std::set<int> ports;
+        for (int i = 0; i < 4; i++)
+        {
+            switches.push_back(CreateSwitch(0, json));
+            ports.insert(switches.back()->GetThriftPort());
+        }
+        ::unsetenv("P4SIM_THRIFT_PORT_BASE");
+        NS_TEST_EXPECT_MSG_EQ(ports.size(), 4, "Two switches share a port");
+        NS_TEST_EXPECT_MSG_GT_OR_EQ(*ports.begin(), local - 2, "A port below the base");
+        NS_TEST_EXPECT_MSG_GT_OR_EQ(*ports.rbegin(),
+                                    local,
+                                    "The search ended at the ports of outgoing connections");
     }
 };
 

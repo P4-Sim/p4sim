@@ -238,6 +238,9 @@ constexpr int P4SIM_DEFAULT_THRIFT_PORT_BASE = 9090;
 /// The first port that Linux gives to outgoing connections, unless
 /// /proc/sys/net/ipv4/ip_local_port_range names another
 constexpr int P4SIM_DEFAULT_LOCAL_PORT_BASE = 32768;
+/// The ports that the automatic allocation tries at least, wherever the ports
+/// of outgoing connections start: as many as it tried before it knew of them
+constexpr int P4SIM_THRIFT_PORT_MIN_RANGE = 1000;
 
 /// First port of the automatic allocation: $P4SIM_THRIFT_PORT_BASE or 9090
 int
@@ -268,6 +271,11 @@ GetThriftPortBase()
  * between, any program's outgoing connection could get such a port as its
  * source port, and the server could not listen on it. With a base in that
  * range, which only P4SIM_THRIFT_PORT_BASE gives, the allocation ends at 65535.
+ *
+ * The allocation has P4SIM_THRIFT_PORT_MIN_RANGE ports at least, the 1000 that
+ * it always tried: on a host whose outgoing connections start close above the
+ * base (an ip_local_port_range of "10000 65535" leaves 910 ports from 9090), it
+ * goes on into their ports rather than start fewer switches than before.
  */
 int
 GetThriftPortEnd(int base)
@@ -279,7 +287,11 @@ GetThriftPortEnd(int base)
     {
         localBase = first;
     }
-    return base < localBase ? localBase : 65536;
+    if (base >= localBase)
+    {
+        return 65536;
+    }
+    return std::max(localBase, std::min(base + P4SIM_THRIFT_PORT_MIN_RANGE, 65536));
 }
 
 /// True if nothing listens on TCP port \p port (a bind attempt succeeds)
@@ -382,8 +394,8 @@ AllocateThriftPort(uint16_t requested, int switchId)
     NS_FATAL_ERROR("P4 switch "
                    << switchId << ": no free Thrift port in [" << base << ", " << s_end
                    << "). Each switch of this process takes one"
-                   << (s_end < 65536 ? ", and the search stops before the ports that the system "
-                                       "gives to outgoing connections "
+                   << (s_end < 65536 ? ", and beyond the first 1000 ports the search stops before "
+                                       "the ports that the system gives to outgoing connections "
                                        "(/proc/sys/net/ipv4/ip_local_port_range)"
                                      : "")
                    << ". Set P4SIM_THRIFT_PORT_BASE to a lower port.");
