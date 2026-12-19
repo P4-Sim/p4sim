@@ -543,10 +543,12 @@ class TmPostDequeueDropTest : public TestCase
         tm->TraceConnectWithoutContext("Drop", MakeCallback(&TmPostDequeueDropTest::OnDrop, this));
 
         // The datapath gets the frame and reports that it did not send it, as
-        // a switch whose egress pipeline drops the packet
-        tm->SetTransmitCallback([tm](uint32_t out, uint8_t, std::unique_ptr<TmPayload>) {
+        // a switch whose egress pipeline drops the packet. (A Ptr in the
+        // callback, which the traffic manager holds, would keep it alive.)
+        P4TrafficManager* datapath = PeekPointer(tm);
+        tm->SetTransmitCallback([datapath](uint32_t out, uint8_t, std::unique_ptr<TmPayload>) {
             Simulator::ScheduleNow(&P4TrafficManager::NotifyEgressTxComplete,
-                                   tm,
+                                   datapath,
                                    out,
                                    TmTxOutcome::DROPPED);
         });
