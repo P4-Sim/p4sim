@@ -206,7 +206,10 @@ class P4SwitchNetDevice : public NetDevice
      * CsmaNetDevice: without the Ethernet header, and with what the frame is
      * to this device's address (PACKET_HOST, PACKET_BROADCAST,
      * PACKET_MULTICAST or PACKET_OTHERHOST). So does it for the frames of a
-     * bridge port.
+     * bridge port. In switch mode it is the only callback: the receive
+     * callback (SetReceiveCallback()) gets no frame, so the protocol
+     * handlers that a node registers as not promiscuous (IPv4, ARP, IPv6)
+     * get none of the frames of the switch.
      *
      * \param packet Full Ethernet frame.
      * \param channel The channel that carried the frame.
@@ -217,6 +220,9 @@ class P4SwitchNetDevice : public NetDevice
     /**
      * \brief Called by SwitchedEthernetChannel when the decision bytes of a
      * frame (GetCutThroughBytes()) have arrived at a cut-through switch
+     *
+     * The promiscuous callback gets the frame here, as in Receive(): once,
+     * and before the last bit of the frame has arrived.
      * \param packet the whole frame
      * \param channel the channel it arrives on
      * \param slot the slot of this device on the channel

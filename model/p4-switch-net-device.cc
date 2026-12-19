@@ -806,9 +806,8 @@ P4SwitchNetDevice::Receive(Ptr<Packet> packet, Ptr<SwitchedEthernetChannel> chan
     }
 
     // With a P4 program the promiscuous callback gets every frame too, as in
-    // NIC mode. (It got them with the Ethernet header and always as
-    // PACKET_OTHERHOST, unlike the frames of a bridge port, which come
-    // without the header.)
+    // NIC mode and as for the frames of a bridge port: a copy without the
+    // Ethernet header. The frame itself goes on into the program.
     PassToPromiscuous(m_promiscRxCallback, this, packet, eth);
 
     // Switch mode: the ingress port is the one attached to this channel in this
@@ -849,7 +848,9 @@ P4SwitchNetDevice::ReceiveHeaders(Ptr<Packet> packet,
     NS_LOG_FUNCTION(this << packet << slot << firstBit);
     EthernetHeader eth;
     packet->PeekHeader(eth);
-    PassToPromiscuous(m_promiscRxCallback, this, packet, eth); // as Receive()
+    // As Receive(), but now, when the decision bytes have arrived: the last
+    // bit of the frame is still on its way
+    PassToPromiscuous(m_promiscRxCallback, this, packet, eth);
     for (uint32_t i = 0; i < m_portChannels.size(); ++i)
     {
         if (m_portChannels[i] == channel && m_portDeviceIds[i] == slot)
@@ -1317,8 +1318,12 @@ P4SwitchNetDevice::ReceiveFromDevice(Ptr<NetDevice> incomingPort,
     Mac48Address src48 = Mac48Address::ConvertFrom(src);
     Mac48Address dst48 = Mac48Address::ConvertFrom(dst);
 
-    // The frame comes without its Ethernet header; what it is to this device
-    // does not depend on the port that took it
+    // The frame comes without its Ethernet header. What it is to this device
+    // follows from its destination as the port device reports it, not from
+    // the packet type of the port, which is relative to the port's address.
+    // (A port that reports its own address in place of the frame's, as a
+    // CustomP2PNetDevice that uses a custom header does, makes every frame
+    // one for that port.)
     if (!m_promiscRxCallback.IsNull())
     {
         m_promiscRxCallback(this, packet, protocol, src48, dst48, PacketTypeFor(dst48, m_address));
