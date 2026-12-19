@@ -816,7 +816,11 @@ P4CoreV1model::EnqueueToTrafficManager(uint32_t egress_port, std::unique_ptr<bm:
     }
 
     const uint32_t in_port = static_cast<uint32_t>(packet->get_ingress_port());
-    const uint32_t size_bytes = static_cast<uint32_t>(packet->get_data_size());
+    // The frame as it arrived, as on the output-queue path (Enqueue()): the
+    // parser has taken the headers that it extracted off the packet's data, so
+    // get_data_size() is only the rest of the frame
+    const uint32_t size_bytes =
+        static_cast<uint32_t>(packet->get_register(RegisterAccess::PACKET_LENGTH_REG_IDX));
 
     if (m_enableQueueingMetadata)
     {
