@@ -15,16 +15,16 @@ No environment variable is needed, and suites can run in parallel.
 
 ## Suites
 
-24 suites, 392 test cases (388 with a BMv2 without
+24 suites, 394 test cases (390 with a BMv2 without
 [`patches/bmv2-meter-clock.patch`](../patches/bmv2-meter-clock.patch), see
 `p4-packet` and `p4-latency`). The first seven do not need BMv2. In an ns-3 of
 [Unison for ns-3](https://github.com/NASA-NJU/UNISON-for-ns-3) configured with
-`--enable-mtp`, `p4-mtp-helper` is built too: 25 suites, 413 test cases;
+`--enable-mtp`, `p4-mtp-helper` is built too: 25 suites, 415 test cases;
 `run-tests.sh` skips it in any other ns-3. `run-tests.sh --no-skip` fails on
 a suite or an example that is not built, as the CI's jobs with Unison do.
 
 In an ns-3 configured with `--enable-mpi` and with OpenMPI (or another MPI)
-installed, `p4-mpi` is built too: 25 suites, 399 test cases (398 without
+installed, `p4-mpi` is built too: 25 suites, 401 test cases (400 without
 `--enable-examples`). `run-tests.sh` skips it, and the example `p4-mpi`, in an
 ns-3 without `--enable-mpi`, also with `--no-skip`; the CI's job with ns-3.49
 and MPI requires both to pass. Its test that runs the example starts `mpiexec`
