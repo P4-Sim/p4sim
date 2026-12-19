@@ -50,7 +50,7 @@ SendFrame(Ptr<SwitchedEthernetHostDevice> host, Mac48Address to, uint32_t bytes)
 /// The switch dropped a frame: dispose it in the same instant. The event runs
 /// before the ones that the switch schedules after the drop.
 void
-DisposeOnDrop(Ptr<P4SwitchNetDevice> sw, uint32_t* drops, Ptr<const Packet> frame)
+DisposeOnDrop(P4SwitchNetDevice* sw, uint32_t* drops, Ptr<const Packet> frame)
 {
     if ((*drops)++ == 0)
     {
@@ -270,7 +270,9 @@ class PnaRefusedTeardownTestCase : public TestCase
         sw->Initialize();
 
         uint32_t drops = 0;
-        sw->TraceConnectWithoutContext("MacTxDrop", MakeBoundCallback(&DisposeOnDrop, sw, &drops));
+        // A plain pointer: a Ptr in a callback that the switch holds would keep it alive
+        sw->TraceConnectWithoutContext("MacTxDrop",
+                                       MakeBoundCallback(&DisposeOnDrop, PeekPointer(sw), &drops));
         Simulator::Schedule(MicroSeconds(1),
                             &SendFrame,
                             host,
