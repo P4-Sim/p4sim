@@ -37,15 +37,18 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <bm/bm_sim/dev_mgr.h>
 #include <bm/bm_sim/meters.h>
 #include <bm/bm_sim/options_parse.h>
 #include <bm/bm_sim/port_monitor.h>
+#include <bm/bm_sim/transport.h>
 #include <cctype>
 #include <cerrno>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <fcntl.h>
 #include <filesystem>
 #include <fstream>
@@ -232,8 +235,12 @@ class NoPortsDevMgr : public bm::DevMgrIface
 
 /// Default first port of the automatic Thrift port allocation
 constexpr int P4SIM_DEFAULT_THRIFT_PORT_BASE = 9090;
-/// Number of ports tried by the automatic Thrift port allocation
-constexpr int P4SIM_THRIFT_PORT_SEARCH_RANGE = 1000;
+/// The first port that Linux gives to outgoing connections, unless
+/// /proc/sys/net/ipv4/ip_local_port_range names another
+constexpr int P4SIM_DEFAULT_LOCAL_PORT_BASE = 32768;
+/// The ports that the automatic allocation tries at least, wherever the ports
+/// of outgoing connections start: as many as it tried before it knew of them
+constexpr int P4SIM_THRIFT_PORT_MIN_RANGE = 1000;
 
 /// First port of the automatic allocation: $P4SIM_THRIFT_PORT_BASE or 9090
 int
@@ -252,6 +259,39 @@ GetThriftPortBase()
                                                           << "' (expected a port number)");
     }
     return static_cast<int>(base);
+}
+
+/**
+ * One past the last port of the automatic allocation that starts at \p base.
+ *
+ * The allocation stops before the ports that the system gives to outgoing
+ * connections (32768 to 60999 unless ip_local_port_range says otherwise). A
+ * switch reserves its port when it starts, but its Thrift server listens on it
+ * only later, when a runtime CLI first runs or with StartThriftServer. In
+ * between, any program's outgoing connection could get such a port as its
+ * source port, and the server could not listen on it. With a base in that
+ * range, which only P4SIM_THRIFT_PORT_BASE gives, the allocation ends at 65535.
+ *
+ * The allocation has P4SIM_THRIFT_PORT_MIN_RANGE ports at least, the 1000 that
+ * it always tried: on a host whose outgoing connections start close above the
+ * base (an ip_local_port_range of "10000 65535" leaves 910 ports from 9090), it
+ * goes on into their ports rather than start fewer switches than before.
+ */
+int
+GetThriftPortEnd(int base)
+{
+    int localBase = P4SIM_DEFAULT_LOCAL_PORT_BASE;
+    std::ifstream range("/proc/sys/net/ipv4/ip_local_port_range");
+    int first = 0;
+    if (range >> first && first > 0 && first <= 65535)
+    {
+        localBase = first;
+    }
+    if (base >= localBase)
+    {
+        return 65536;
+    }
+    return std::max(localBase, std::min(base + P4SIM_THRIFT_PORT_MIN_RANGE, 65536));
 }
 
 /// True if nothing listens on TCP port \p port (a bind attempt succeeds)
@@ -323,18 +363,85 @@ AllocateThriftPort(uint16_t requested, int switchId)
         }
         return requested;
     }
-    int base = GetThriftPortBase();
-    int last = std::min(base + P4SIM_THRIFT_PORT_SEARCH_RANGE, 65536);
-    for (int port = base; port < last; ++port)
+    // Every port from the base up to GetThriftPortEnd(): each switch of the
+    // process takes one, and a simulation may have thousands. These are TCP
+    // ports of the host; they have nothing to do with the ports of the
+    // simulated packets (an application's port, CustomP2PNetDevice's
+    // CustomDstPortMin and CustomDstPortMax). The ports before s_next were not
+    // free when a switch asked for one, most of them because the switches
+    // before it have them, so the search starts at s_next and comes to them
+    // last; starting at the base for each switch would try each port of the
+    // switches before it.
+    const int base = GetThriftPortBase();
+    static int s_base = 0;
+    static int s_end = 0;
+    static int s_next = 0;
+    if (s_base != base)
     {
+        s_base = base;
+        s_end = GetThriftPortEnd(base);
+        s_next = base;
+    }
+    for (int tried = 0; tried < s_end - base; ++tried)
+    {
+        const int port = s_next;
+        s_next = s_next + 1 < s_end ? s_next + 1 : base;
         if (TryReservePort(port))
         {
             return port;
         }
     }
-    NS_FATAL_ERROR("P4 switch " << switchId << ": no free Thrift port in [" << base << ", "
-                                << last << "). Set P4SIM_THRIFT_PORT_BASE to another range.");
+    NS_FATAL_ERROR("P4 switch "
+                   << switchId << ": no free Thrift port in [" << base << ", " << s_end
+                   << "). Each switch of this process takes one"
+                   << (s_end < 65536 ? ", and beyond the first 1000 ports the search stops before "
+                                       "the ports that the system gives to outgoing connections "
+                                       "(/proc/sys/net/ipv4/ip_local_port_range)"
+                                     : "")
+                   << ". Set P4SIM_THRIFT_PORT_BASE to a lower port.");
     return -1;
+}
+
+/**
+ * The transport for the notifications that BMv2 publishes for other programs
+ * (digests, the ageing of entries, the state of ports, a program swap).
+ *
+ * BMv2 opens a nanomsg socket per switch for them, at \p address, and nanomsg
+ * has 512 sockets for a process: the next switch would end the process with an
+ * uncaught nn::exception ("Too many open files", although the process may open
+ * more files; see CheckFileDescriptors()). Such a switch gets a transport that
+ * publishes nothing, and the first of them says so. P4sim itself does not read
+ * these notifications: a digest reaches the controller and the Digest trace
+ * without them.
+ * @param address the nanomsg address of the switch's notifications
+ * @param switchId the ID of the switch, for the warning
+ * @return nullptr while nanomsg has a socket left: BMv2 opens it, and then
+ *         knows the address that the Thrift call bm_mgmt_get_info returns;
+ *         otherwise a transport without a socket
+ */
+std::shared_ptr<bm::TransportIface>
+MakeNotificationTransport(const std::string& address, int switchId)
+{
+#ifdef BM_NANOMSG_ON
+    try
+    {
+        // Opens a nanomsg socket and closes it again
+        bm::TransportIface::make_nanomsg(address);
+        return nullptr;
+    }
+    catch (const std::exception& e)
+    {
+        static std::atomic<bool> warned{false};
+        if (!warned.exchange(true))
+        {
+            std::cerr << "P4sim warning: switch " << switchId
+                      << " and the switches after it publish no BMv2 notifications ("
+                      << address << " for this one): nanomsg has no socket left (" << e.what()
+                      << "), it has 512 for a process. The simulation is not affected." << std::endl;
+        }
+    }
+#endif
+    return bm::TransportIface::make_dummy();
 }
 
 /// BMv2 log level for a name such as "trace" or "off" (case-insensitive)
@@ -810,7 +917,10 @@ P4ProgramCore::InitializeSwitchFromP4Json(const std::string& jsonPath)
     // BMv2 creates the primitives and externs of the program now (see
     // LoadingRandomEngine()).
     LoadingSwitchScope loading(this);
-    status = init_from_options_parser(opt_parser, nullptr, std::make_unique<NoPortsDevMgr>());
+    status = init_from_options_parser(
+        opt_parser,
+        MakeNotificationTransport(opt_parser.notifications_addr, m_p4SwitchId),
+        std::make_unique<NoPortsDevMgr>());
     if (status != 0)
     {
         // BMv2 prints the reason to std::cout without flushing it; flush it so

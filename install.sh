@@ -207,8 +207,15 @@ bmv2_usable() {
         [ -e "$f" ] || return 1
     done
 }
+# P4sim needs BMv2 1.15.8 or newer: its multicast passes the hash that selects
+# the member port of a LAG (McIn::hash in simple_pre.h), which 1.15.8 added
+# (CMakeLists.txt checks the same)
+bmv2_new_enough() {
+    grep -qs 'uint64_t hash' /usr/local/include/bm/bm_sim/simple_pre.h
+}
 # 0 if BMv2 must be built: BMV2_REBUILD=1, or neither this script's BMv2 nor
-# another usable BMv2 is installed in /usr/local
+# another usable BMv2 is installed in /usr/local. A usable BMv2 that is too old
+# for P4sim ends the script: it is not replaced unasked.
 bmv2_needed() {
     [ "$BMV2_REBUILD" != 1 ] || return 0
     if [ "$(cat "$BMV2_STAMP" 2>/dev/null)" = "$(bmv2_want)" ]; then
@@ -217,7 +224,13 @@ bmv2_needed() {
         fi
         return 0
     fi
-    if [ ! -e "$BMV2_STAMP" ] && bmv2_usable; then return 1; fi
+    if [ ! -e "$BMV2_STAMP" ] && bmv2_usable; then
+        bmv2_new_enough || die "the BMv2 in /usr/local" \
+            "($(/usr/local/bin/simple_switch --version 2>/dev/null || echo "unknown version"))" \
+            "is older than 1.15.8, which P4sim needs. Run BMV2_REBUILD=1 $0 to replace it with" \
+            "BMv2 $BMV2_VERSION and P4sim's patches."
+        return 1
+    fi
     return 0
 }
 bmv2_note() {

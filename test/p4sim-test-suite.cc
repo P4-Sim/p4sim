@@ -3,7 +3,8 @@
 
 /*
  * Switch set-up: every architecture loads its P4 program and uses no BMv2 port
- * manager, Thrift ports never collide, BmLogLevel controls the BMv2 pipeline log
+ * manager, Thrift ports never collide, a switch starts when nanomsg has no
+ * socket left for its notifications, BmLogLevel controls the BMv2 pipeline log
  * (off by default), errors in a flow table are reported, and a switch runs
  * commands again during the simulation. WarnOnce() prints each warning once,
  * also from several threads at once. The version macros agree. The switches have
@@ -22,17 +23,28 @@
 
 #include <bm/bm_sim/dev_mgr.h>
 #include <bm/bm_sim/logger.h>
+#include <bm/config.h>
 #include <cstdlib>
 #include <fcntl.h>
 #include <filesystem>
 #include <fstream>
 #include <map>
 #include <netinet/in.h>
+#include <set>
 #include <sstream>
 #include <sys/socket.h>
 #include <thread>
 #include <unistd.h>
 #include <vector>
+
+// The test of nanomsg's socket limit calls nanomsg itself, which P4sim
+// otherwise uses only through BMv2: it needs nanomsg's headers and library
+// (P4SIM_HAVE_NANOMSG, from CMakeLists.txt) and a BMv2 built with nanomsg
+#if defined(P4SIM_HAVE_NANOMSG) && defined(BM_NANOMSG_ON)
+#define P4SIM_TEST_NANOMSG_LIMIT
+#include <nanomsg/nn.h>
+#include <nanomsg/pubsub.h>
+#endif
 
 using namespace ns3;
 
@@ -214,6 +226,8 @@ class P4NoBmv2PortsTestCase : public P4TestCase
 /**
  * \ingroup p4sim-tests
  * Thrift ports: unique per switch, and a port another program listens on is skipped.
+ * The search has 1000 ports at least: from a base close below the ports that
+ * the system gives to outgoing connections, it goes on into them.
  * (An explicit ThriftPort is not tested here: picking a free port and then requesting
  * it races with other test processes.)
  */
@@ -248,8 +262,119 @@ class P4ThriftPortTestCase : public P4TestCase
         ::unsetenv("P4SIM_THRIFT_PORT_BASE");
         ::close(sock);
         NS_TEST_EXPECT_MSG_GT(c->GetThriftPort(), busy, "A port in use was not skipped");
+
+        // A base two ports below those of outgoing connections, where the
+        // search stops unless that leaves it fewer than 1000 ports: it goes on
+        // (the third switch found no port, which stops the program)
+        int local = 32768;
+        std::ifstream range("/proc/sys/net/ipv4/ip_local_port_range");
+        int first = 0;
+        // (not a start in the last ports, where the search ends at port 65535)
+        if (range >> first && first > 2 && first <= 64000)
+        {
+            local = first;
+        }
+        ::setenv("P4SIM_THRIFT_PORT_BASE", std::to_string(local - 2).c_str(), 1);
+        std::vector<Ptr<P4SwitchNetDevice>> switches;
+        std::set<int> ports;
+        for (int i = 0; i < 4; i++)
+        {
+            switches.push_back(CreateSwitch(0, json));
+            ports.insert(switches.back()->GetThriftPort());
+        }
+        ::unsetenv("P4SIM_THRIFT_PORT_BASE");
+        NS_TEST_EXPECT_MSG_EQ(ports.size(), 4, "Two switches share a port");
+        NS_TEST_EXPECT_MSG_GT_OR_EQ(*ports.begin(), local - 2, "A port below the base");
+        NS_TEST_EXPECT_MSG_GT_OR_EQ(*ports.rbegin(),
+                                    local,
+                                    "The search ended at the ports of outgoing connections");
     }
 };
+
+#ifdef P4SIM_TEST_NANOMSG_LIMIT
+/**
+ * \ingroup p4sim-tests
+ * nanomsg has 512 sockets for a process, and BMv2 opens one per switch, for the
+ * notifications that it publishes. A switch that finds none left starts without
+ * that socket; BMv2 alone would end the process with an uncaught nn::exception.
+ * The test takes the sockets that nanomsg has left instead of starting 512
+ * switches. A switch with the socket knows its address, as BMv2's
+ * bm_mgmt_get_info reports it. (Not built without nanomsg's headers, or with a
+ * BMv2 that was built without nanomsg and so opens no such socket.)
+ */
+class P4NanomsgSocketLimitTestCase : public P4TestCase
+{
+  public:
+    P4NanomsgSocketLimitTestCase()
+        : P4TestCase("A switch starts when nanomsg has no socket left")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        SetDataDir(NS_TEST_SOURCEDIR);
+        std::string json = CreateDataDirFilename("p4src/simple_v1model/simple_v1model.json");
+
+        // The first switch of the process raises the limit of open files, which
+        // the sockets below need
+        Ptr<P4SwitchNetDevice> first = CreateSwitch(0, json);
+        NS_TEST_EXPECT_MSG_EQ(first->GetCore()->get_notifications_addr(),
+                              "ipc:///tmp/bmv2-" + std::to_string(first->GetThriftPort()) +
+                                  "-notifications.ipc",
+                              "A switch does not know its notification socket");
+
+        std::vector<int> sockets;
+        for (int s = nn_socket(AF_SP, NN_PUB); s >= 0; s = nn_socket(AF_SP, NN_PUB))
+        {
+            sockets.push_back(s);
+        }
+        // nanomsg's limit, and not that of the open files of the process, which
+        // would stop the switch below
+        std::vector<int> files;
+        for (int i = 0; i < 16; i++)
+        {
+            files.push_back(::open("/dev/null", O_RDONLY));
+        }
+        const bool filesLeft = files.back() >= 0;
+        for (int fd : files)
+        {
+            if (fd >= 0)
+            {
+                ::close(fd);
+            }
+        }
+        Ptr<P4SwitchNetDevice> without;
+        if (filesLeft)
+        {
+            without = CreateSwitch(0, json); // warns on std::cerr
+        }
+        for (int s : sockets)
+        {
+            nn_close(s);
+        }
+        if (!filesLeft)
+        {
+            std::cout << "Not tested: the process may not open the files of nanomsg's sockets"
+                      << std::endl;
+            return;
+        }
+        NS_TEST_EXPECT_MSG_GT(sockets.size(), 0, "nanomsg had no socket for the test");
+        NS_TEST_ASSERT_MSG_NE(without->GetCore(), nullptr, "The switch has no core");
+        NS_TEST_EXPECT_MSG_EQ(without->GetCore()->get_notifications_addr(),
+                              "",
+                              "The switch has a notification socket, although nanomsg had none");
+        NS_TEST_EXPECT_MSG_NE(without->GetThriftPort(),
+                              first->GetThriftPort(),
+                              "Two switches share a port");
+
+        Ptr<P4SwitchNetDevice> again = CreateSwitch(0, json);
+        NS_TEST_EXPECT_MSG_NE(again->GetCore()->get_notifications_addr(),
+                              "",
+                              "A switch has no notification socket, although nanomsg has one");
+    }
+};
+#endif // P4SIM_TEST_NANOMSG_LIMIT
 
 /**
  * \ingroup p4sim-tests
@@ -731,6 +856,9 @@ class P4simTestSuite : public TestSuite
                     P4SIM_TEST_QUICK);
         AddTestCase(new P4NoBmv2PortsTestCase, P4SIM_TEST_QUICK);
         AddTestCase(new P4ThriftPortTestCase, P4SIM_TEST_QUICK);
+#ifdef P4SIM_TEST_NANOMSG_LIMIT
+        AddTestCase(new P4NanomsgSocketLimitTestCase, P4SIM_TEST_QUICK);
+#endif
         AddTestCase(new P4BmLogLevelTestCase, P4SIM_TEST_QUICK);
         AddTestCase(new P4BmLogLevelDefaultTestCase, P4SIM_TEST_QUICK);
         AddTestCase(new P4FlowTableErrorsTestCase, P4SIM_TEST_QUICK);

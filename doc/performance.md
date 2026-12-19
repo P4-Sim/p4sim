@@ -241,6 +241,34 @@ and 2.84 s, k=8: 29.7 s and 25.8 s, k=16: 36.0 s and 33.9 s).
   it may open, ..."), where BMv2 would end it with a message about a nanomsg
   address only. With `ulimit -Sn 1024`, k=20 (500 switches, 2000 hosts) started
   in 3.3 s; before, BMv2 ended it at about the 340th switch.
+- **More than 512 switches.** BMv2 publishes its notifications (digests, the
+  ageing of entries, the state of ports, a program swap) for other programs on a
+  nanomsg socket per switch, `ipc:///tmp/bmv2-<Thrift port>-notifications.ipc`,
+  and nanomsg has 512 sockets for a process. The first 512 switches of a process
+  have that socket. The others start without it, and the first of them warns
+  ("... publish no BMv2 notifications ..."); before, BMv2 ended the process at
+  the 513th switch with an uncaught `nn::exception` ("Too many open files").
+  The simulation is the same with and without the socket: P4sim does not read
+  it, and a digest reaches the controller and the `Digest` trace in the
+  process. `p4-benchmark` stops at k=20, for which the tables of its P4 program
+  are sized. 1200 switches without ports (the program of `p4-l2-learning`)
+  started in 1.6 s and took 400 MB, 3000 in 4.6 s and 940 MB; the switch after
+  them learned its hosts' addresses from digests as the only switch of a
+  process does.
+- **Thrift ports.** Each switch takes a Thrift port, a TCP port of the host,
+  from `$P4SIM_THRIFT_PORT_BASE` (9090) up to the ports that the system gives
+  to outgoing connections (from 32768 on Linux, see
+  `/proc/sys/net/ipv4/ip_local_port_range`): room for 23678 switches; before,
+  for 1000. The search stops there because a switch only reserves its port, and
+  its Thrift server listens on it later: in between, an outgoing connection of
+  any program could get such a port, and the server could not listen. The
+  search has 1000 ports at least, as before: where outgoing connections start
+  close above the base (an `ip_local_port_range` of `10000 65535`), it goes on
+  into their ports. These
+  ports are not those of the simulated packets: a switch whose Thrift server
+  listens on port 12000 and a `CustomP2PNetDevice` that tags the packets for
+  port 12000 (`CustomDstPortMin`, `CustomDstPortMax`) do not meet;
+  `p4-basic-tunnel` and `p4-spine-leaf-topo` print the same with either.
 
 ## Parallel runs
 

@@ -388,12 +388,18 @@ LinkSystemsTestCase::DoRun()
 /// callback, with the Ethernet header removed and the packet type of the
 /// destination, and the three frames for it to its receive callback and MacRx.
 /// (The promiscuous callback got only the frames for the host, with the header,
-/// and always PACKET_OTHERHOST.)
+/// and always PACKET_OTHERHOST.) A P4 switch without a P4 program (NIC mode)
+/// does the same. (It passed every frame to its receive callback, also the one
+/// to another host, and to its promiscuous callback with the header and always
+/// PACKET_OTHERHOST.)
 class HostPromiscuousTestCase : public TestCase
 {
   public:
-    HostPromiscuousTestCase()
-        : TestCase("The promiscuous callback gets every frame, with its packet type")
+    /// \param nic two P4 switches in NIC mode instead of two hosts
+    explicit HostPromiscuousTestCase(bool nic)
+        : TestCase(std::string(nic ? "A P4 switch in NIC mode: the" : "The") +
+                   " promiscuous callback gets every frame, with its packet type"),
+          m_nic(nic)
     {
     }
 
@@ -406,14 +412,25 @@ class HostPromiscuousTestCase : public TestCase
     void DoRun() override
     {
         Ptr<SwitchedEthernetChannel> channel = CreateObject<SwitchedEthernetChannel>();
-        Ptr<SwitchedEthernetHostDevice> hosts[2];
+        Ptr<NetDevice> hosts[2];
         for (auto& host : hosts)
         {
             Ptr<Node> node = CreateObject<Node>();
-            host = CreateObject<SwitchedEthernetHostDevice>();
+            if (m_nic)
+            {
+                Ptr<P4SwitchNetDevice> device = CreateObject<P4SwitchNetDevice>();
+                node->AddDevice(device);
+                device->Attach(channel);
+                host = device;
+            }
+            else
+            {
+                Ptr<SwitchedEthernetHostDevice> device = CreateObject<SwitchedEthernetHostDevice>();
+                node->AddDevice(device);
+                device->Attach(channel);
+                host = device;
+            }
             host->SetAddress(Mac48Address::Allocate());
-            node->AddDevice(host);
-            host->Attach(channel);
         }
         std::vector<std::pair<NetDevice::PacketType, uint32_t>> promiscuous;
         uint32_t received = 0;
@@ -425,11 +442,14 @@ class HostPromiscuousTestCase : public TestCase
                                              Mac48Address::GetBroadcast(),
                                              Mac48Address("00:00:00:00:99:99"),
                                              Mac48Address::GetMulticast(Ipv4Address("239.1.1.1"))};
+        // One after the other: a P4 switch in NIC mode has no transmit queue
+        Time at = MilliSeconds(1);
         for (const Mac48Address& destination : destinations)
         {
-            Simulator::Schedule(MicroSeconds(1), [&hosts, destination]() {
+            Simulator::Schedule(at, [&hosts, destination]() {
                 hosts[0]->Send(Create<Packet>(PAYLOAD), destination, 0x88b5);
             });
+            at += MilliSeconds(1);
         }
         Simulator::Run();
 
@@ -446,6 +466,8 @@ class HostPromiscuousTestCase : public TestCase
         NS_TEST_EXPECT_MSG_EQ(received, 3, "Frames to the receive callback");
         NS_TEST_EXPECT_MSG_EQ(macRx.size(), 3, "Frames in MacRx");
     }
+
+    bool m_nic; ///< two P4 switches in NIC mode instead of two hosts
 };
 
 /// A P4 switch without a P4 program (NIC mode) has no transmit queue: of two
@@ -629,7 +651,8 @@ static class SwitchedEthernetHostTestSuite : public TestSuite
         AddTestCase(new HostTxQueueTestCase(0), P4SIM_TEST_QUICK);
         AddTestCase(new HostTxQueueTestCase(5), P4SIM_TEST_QUICK);
         AddTestCase(new HostDetachTestCase(), P4SIM_TEST_QUICK);
-        AddTestCase(new HostPromiscuousTestCase(), P4SIM_TEST_QUICK);
+        AddTestCase(new HostPromiscuousTestCase(false), P4SIM_TEST_QUICK);
+        AddTestCase(new HostPromiscuousTestCase(true), P4SIM_TEST_QUICK);
         AddTestCase(new NicSendTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new HostPacketSocketTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new HostExactRateTestCase(""), P4SIM_TEST_QUICK);

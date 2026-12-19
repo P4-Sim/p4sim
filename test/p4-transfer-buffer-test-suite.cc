@@ -168,6 +168,14 @@ TmTransmitted(Ptr<P4SwitchNetDevice> sw)
     return core->GetTrafficManager()->GetStats().totalTransmitted;
 }
 
+/// The bytes that the traffic manager counted as transmitted on \p port (EnableVoqFabric)
+uint64_t
+TmTransmittedBytes(Ptr<P4SwitchNetDevice> sw, uint32_t port)
+{
+    auto core = dynamic_cast<P4CoreV1model*>(sw->GetCore());
+    return core->GetTrafficManager()->GetStats().perPortTxBytes[port];
+}
+
 /// " with EnableVoqFabric" or nothing
 std::string
 VoqName(bool voq)
@@ -248,6 +256,11 @@ class TransferBufferOccupancyTestCase : public TestCase
             NS_TEST_EXPECT_MSG_EQ(TmTransmitted(net.sw),
                                   nFrames,
                                   "The traffic manager did not count every frame");
+            // The frame with its Ethernet header, which the parser has taken
+            // off the packet when the traffic manager gets it
+            NS_TEST_EXPECT_MSG_EQ(TmTransmittedBytes(net.sw, 1),
+                                  nFrames * (PAYLOAD + 14),
+                                  "The traffic manager did not count the bytes of the frames");
         }
     }
 

@@ -980,6 +980,12 @@ class PsaQueuesTestCase : public TestCase
         NS_TEST_EXPECT_MSG_EQ(psa->SetEgressPriorityQueueDepth(1, 7, 2), 0, "set_queue_depth");
         NS_TEST_EXPECT_MSG_EQ(psa->GetEgressPriorityQueueDepth(1, 7), 2, "Queue 7");
         NS_TEST_EXPECT_MSG_EQ(psa->GetEgressPriorityQueueDepth(1, 0), 8, "Queue 0");
+        // A priority that a port does not have is an error (it was an
+        // uncaught std::out_of_range of BMv2's queues)
+        const size_t none = psa->GetNQueuesPerPort();
+        NS_TEST_EXPECT_MSG_EQ(psa->SetEgressPriorityQueueDepth(1, none, 2), 1, "No such queue");
+        NS_TEST_EXPECT_MSG_EQ(psa->SetEgressPriorityQueueRate(1, none, 1000), 1, "No such queue");
+        NS_TEST_EXPECT_MSG_EQ(psa->GetEgressPriorityQueueDepth(1, none), 0, "No such queue");
         SendBurst(net, std::vector<uint32_t>(10, 0));
         Simulator::Stop(MilliSeconds(5));
         Simulator::Run();

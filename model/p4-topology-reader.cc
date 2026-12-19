@@ -432,6 +432,16 @@ P4TopologyReader::ReadSwitchNetworkFunctions(std::ifstream& fileStream, int swit
             NS_LOG_ERROR("Invalid format in switch network function line: " << line);
             return false;
         }
+        // A link line here, one more than the link count of the first line,
+        // would read as switch "0" with the function "s"
+        std::string more;
+        if (lineStream >> more)
+        {
+            NS_LOG_ERROR("More than a switch index and a network function in the line (a link "
+                         "beyond the link count of the first line?): "
+                         << line);
+            return false;
+        }
 
         if (switchIndex < 0 || switchIndex >= switchNum)
         {

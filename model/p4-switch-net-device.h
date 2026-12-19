@@ -200,7 +200,9 @@ class P4SwitchNetDevice : public NetDevice
      *
      * In switch mode the frame is injected into the P4 pipeline, on the port
      * that is attached to \p channel in \p slot.
-     * In NIC mode the frame is delivered up the protocol stack.
+     * In NIC mode the frame is delivered up the protocol stack if it is for
+     * this device (its address, a group or the broadcast address), and to the
+     * promiscuous callback in any case, as CsmaNetDevice does.
      *
      * \param packet Full Ethernet frame.
      * \param channel The channel that carried the frame.

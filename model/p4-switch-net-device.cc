@@ -730,30 +730,56 @@ P4SwitchNetDevice::Receive(Ptr<Packet> packet, Ptr<SwitchedEthernetChannel> chan
     Mac48Address dst48 = eth.GetDestination();
     uint16_t proto = eth.GetLengthType();
 
-    // Promiscuous sniffer (e.g. pcap): fire for every frame.
-    if (!m_promiscRxCallback.IsNull())
-    {
-        m_promiscRxCallback(this, packet, proto, src48, dst48, PACKET_OTHERHOST);
-    }
-
     // NIC / passthrough mode: no P4 core — deliver up the stack.
     bool hasCore = (m_v1modelSwitch || m_psaSwitch || m_pnaNic || m_p4Pipeline);
     if (!hasCore)
     {
         m_promiscSnifferTrace(packet);
-        m_snifferTrace(packet);
-        m_macRxTrace(packet);
 
-        // Strip the Ethernet header before handing to the IP stack.
+        // As CsmaNetDevice and SwitchedEthernetHostDevice: the promiscuous
+        // callback gets every frame with what it is to this device; the
+        // receive callback, MacRx and Sniffer get the frames for this device
+        // (its address, a group or the broadcast address). The callbacks get
+        // them without the Ethernet header. The protocol stack would take a
+        // frame for another address, which a switch that floods sends to
+        // every port, for its own.
+        PacketType packetType = PACKET_OTHERHOST;
+        if (dst48.IsBroadcast())
+        {
+            packetType = PACKET_BROADCAST;
+        }
+        else if (dst48.IsGroup())
+        {
+            packetType = PACKET_MULTICAST;
+        }
+        else if (dst48 == m_address)
+        {
+            packetType = PACKET_HOST;
+        }
         Ptr<Packet> stripped = packet->Copy();
         EthernetHeader hdr;
         stripped->RemoveHeader(hdr);
 
-        if (!m_rxCallback.IsNull())
+        if (!m_promiscRxCallback.IsNull())
         {
-            m_rxCallback(this, stripped, proto, src48);
+            m_promiscRxCallback(this, stripped->Copy(), proto, src48, dst48, packetType);
+        }
+        if (packetType != PACKET_OTHERHOST)
+        {
+            m_snifferTrace(packet);
+            m_macRxTrace(packet);
+            if (!m_rxCallback.IsNull())
+            {
+                m_rxCallback(this, stripped, proto, src48);
+            }
         }
         return;
+    }
+
+    // Promiscuous sniffer (e.g. pcap): fire for every frame.
+    if (!m_promiscRxCallback.IsNull())
+    {
+        m_promiscRxCallback(this, packet, proto, src48, dst48, PACKET_OTHERHOST);
     }
 
     // Switch mode: the ingress port is the one attached to this channel in this

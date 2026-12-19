@@ -12,7 +12,7 @@
  *
  * --topo=single: one switch (simple_v1model, IPv4 forwarding) with --hosts hosts;
  *   host i sends to host i + hosts/2.
- * --topo=fattree: a k-ary fat tree (--k, even): 5k²/4 switches (fat-tree/switch.json),
+ * --topo=fattree: a k-ary fat tree (--k, even, at most 20): 5k²/4 switches (fat-tree/switch.json),
  *   k³/4 hosts; host i sends to host hosts-1-i. Flow tables are generated into
  *   p4-benchmark-files/ in the working directory.
  *
@@ -237,8 +237,15 @@ main(int argc, char* argv[])
                     "--topo=fattree needs --arch=v1model or pipeline");
     NS_ABORT_MSG_IF(topo == "single" && (nHosts < 2 || nHosts % 2), "--hosts must be even");
     NS_ABORT_MSG_IF(topo == "fattree" && (k < 2 || k % 2), "--k must be even");
+    // One table entry per host: k=22 has 2662 hosts
+    NS_ABORT_MSG_IF(topo == "fattree" && k > 20,
+                    "--k must be at most 20: the tables of fat-tree/switch.p4 hold 2048 entries, "
+                    "one per host, and k="
+                        << k << " has " << k * k * k / 4 << " hosts");
     NS_ABORT_MSG_IF(frameSize < 64 || frameSize > 1518, "--frameSize must be 64 to 1518");
     NS_ABORT_MSG_IF(load <= 0 || load > 1, "--load must be above 0 and at most 1");
+    // 0 is "no limit" for ns-3's UdpClient: the flows would send until the end
+    NS_ABORT_MSG_IF(packets == 0, "--packets must be at least 1");
 
 #ifdef NS3_MTP
     if (threads)

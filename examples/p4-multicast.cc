@@ -31,7 +31,9 @@
  * reach each other, and that the broadcast frame reaches every host but h1 once.
  * With --arch=3, the pipeline core runs the program (no egress queues, the same
  * packet replication engine). It drops a frame for a busy port, so the echo
- * clients start 7 ms apart: no two frames meet at a port of the switch.
+ * clients start 7 ms apart and the hosts send their ARP requests at once (ns-3
+ * delays one by up to 10 ms, at random): no two frames meet at a port of the
+ * switch, with any --RngRun.
  */
 
 #include "example-check.h"
@@ -119,6 +121,15 @@ main(int argc, char* argv[])
     {
         std::string h = std::to_string(i + 1);
         devices.Get(i)->SetAddress(Mac48Address(("08:00:00:00:0" + h + ":" + h + h).c_str()));
+    }
+    if (arch == P4SWITCH_ARCH_PIPELINE)
+    {
+        // ns-3 delays an ARP request by a random time of up to 10 ms, more than
+        // the 7 ms between two clients below: with some values of --RngRun the
+        // request of one client met the frames of the next at a port, and the
+        // pipeline core dropped one of them
+        Config::SetDefault("ns3::ArpL3Protocol::RequestJitter",
+                           StringValue("ns3::ConstantRandomVariable[Constant=0.0]"));
     }
     InternetStackHelper internet;
     internet.Install(hosts);
