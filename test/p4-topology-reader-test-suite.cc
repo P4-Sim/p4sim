@@ -177,6 +177,9 @@ private:
                            "Node -1");
     NS_TEST_EXPECT_MSG_EQ (Read ("function-index.txt", links + "1 BASIC\n"), nullptr,
                            "Network function of switch 1 of 1 switch");
+    // It would read as the network function "s" of switch 0
+    NS_TEST_EXPECT_MSG_EQ (Read ("extra-link.txt", "1 2 1\n" + first + "\n0 s 2 h 1Gbps 1ms\n"),
+                           nullptr, "A link beyond the link count of the first line");
     NS_TEST_EXPECT_MSG_EQ (Read ("negative-count.txt", "1 -2 0\n"), nullptr, "-2 hosts");
     NS_TEST_EXPECT_MSG_EQ (Read ("negative-switches.txt", "-1 1 0\n"), nullptr, "-1 switches");
     NS_TEST_EXPECT_MSG_EQ (Read ("bad-count.txt", "2147483648 0 0\n"), nullptr,
