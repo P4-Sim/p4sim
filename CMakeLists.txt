@@ -67,6 +67,36 @@ if(PKG_CONFIG_FOUND)
   endforeach()
 endif()
 
+# P4sim needs BMv2 1.15.8 or newer: its multicast passes BMv2's packet
+# replication engine the hash that selects the member port of a LAG
+# (McSimplePre::McIn::hash), which 1.15.8 added. Without it P4sim does not
+# compile, so an older BMv2 stops the configuration here, with its version. The
+# header tells, not the pkg-config version: set_pkg_config_env.sh writes one
+# number for every BMv2.
+if(bm_INCLUDEDIR)
+  set(bm_include_dir "${bm_INCLUDEDIR}")
+else()
+  set(bm_include_dir "/usr/local/include/bm")
+endif()
+if(EXISTS "${bm_include_dir}/bm_sim/simple_pre.h")
+  file(READ "${bm_include_dir}/bm_sim/simple_pre.h" bm_simple_pre)
+  if(NOT bm_simple_pre MATCHES "uint64_t hash")
+    set(bm_found_version "an unknown version")
+    if(EXISTS "${bm_include_dir}/config.h")
+      file(STRINGS "${bm_include_dir}/config.h" bm_version_line
+           REGEX "^#define BM_VERSION \"" LIMIT_COUNT 1)
+      if(bm_version_line MATCHES "\"([^\"]*)\"")
+        set(bm_found_version "${CMAKE_MATCH_1}")
+      endif()
+    endif()
+    message(FATAL_ERROR
+      "P4sim needs BMv2 1.15.8 or newer, but ${bm_include_dir} holds the headers of "
+      "${bm_found_version}. Install a newer BMv2 in /usr/local, for example with "
+      "BMV2_REBUILD=1 contrib/p4sim/install.sh bmv2 (BMv2 1.15.9 with P4sim's patches), "
+      "then configure again (contrib/p4sim/doc/installation.md).")
+  endif()
+endif()
+
 # BMv2's bundled spdlog names two constructors registry_t<Mutex>(...) in
 # bm/spdlog/details/registry.h, which C++20 forbids and g++ rejects. From C++20
 # on, P4sim compiles with a copy of BMv2's spdlog headers in which these two

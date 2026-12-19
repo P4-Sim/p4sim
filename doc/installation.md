@@ -2,8 +2,8 @@
 
 P4sim is an ns-3 module: it lives in `contrib/p4sim` of an ns-3 tree and needs
 BMv2 (its libraries, headers and runtime CLIs) and the P4 compiler p4c. It builds
-with ns-3.39 to ns-3.49 and has been tested with BMv2 1.15.9 on Ubuntu 24.04 and
-26.04. The [Docker workflow](docker.md#notes) tests ns-3.39, ns-3.49 with and
+with ns-3.39 to ns-3.49, needs BMv2 1.15.8 or newer and has been tested with
+BMv2 1.15.9 on Ubuntu 24.04 and 26.04. The [Docker workflow](docker.md#notes) tests ns-3.39, ns-3.49 with and
 without MPI, and Unison 3.39 and 3.46.1 with multithreading on Ubuntu 24.04.
 
 - [Quick installation](#quick-installation) with `install.sh` *(recommended)*
@@ -86,6 +86,11 @@ P4sim, `./ns3 build` is enough.
   patches. P4sim works with an unpatched BMv2: it runs slower, and its direct
   meters count wall-clock time (a switch whose program has one warns). A BMv2
   elsewhere, such as the package `p4lang-bmv2` in `/usr`, is not used.
+- P4sim needs BMv2 1.15.8 or newer: its multicast gives BMv2 the hash that
+  selects the member port of a LAG, which older versions do not take. If the
+  BMv2 in `/usr/local` is older, `install.sh` stops before it installs anything
+  and names the version, and `./ns3 configure` stops with the same message;
+  `BMV2_REBUILD=1` replaces that BMv2.
 - With a Python virtual environment or conda active: `install.sh` installs BMv2's
   Python modules for the system Python, but the runtime CLIs run the `python3`
   found first in `PATH`, so that environment needs the package `thrift`
@@ -119,7 +124,11 @@ These steps install the P4 tools with the install script of
 [p4lang/tutorials](https://github.com/p4lang/tutorials), on Ubuntu 24.04. It
 installs more than P4sim needs (Mininet, PI, gRPC, ...), takes **1–2 hours** and
 up to **15 GB** of disk space, and installs the BMv2 and p4c versions that the
-tutorials pin, which may differ from the tested BMv2 1.15.9.
+tutorials pin, which may differ from the tested BMv2 1.15.9. P4sim needs BMv2
+1.15.8 or newer: with an older one (earlier tutorials pinned 1.15.6),
+`./ns3 configure` in step 3 stops and names the version. Rebuild BMv2 then as
+shown below, from a newer checkout of
+`~/src/behavioral-model` (`git fetch --tags && git checkout 1.15.9`).
 
 ### 1. Tools
 

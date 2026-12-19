@@ -55,7 +55,7 @@ The figure is an editable draw.io SVG: open [doc/figures/p4sim-architecture.draw
 
 ## Installation & Setup
 
-P4sim is an ns-3 module: it lives in `contrib/p4sim` of an ns-3 tree and needs BMv2 and the P4 compiler p4c. It builds with ns-3.39 to ns-3.49 and is tested with ns-3.39, ns-3.49, Unison 3.39 and 3.46.1, and BMv2 1.15.9. There are four ways to set it up:
+P4sim is an ns-3 module: it lives in `contrib/p4sim` of an ns-3 tree and needs BMv2 and the P4 compiler p4c. It builds with ns-3.39 to ns-3.49, needs BMv2 1.15.8 or newer, and is tested with ns-3.39, ns-3.49, Unison 3.39 and 3.46.1, and BMv2 1.15.9. There are four ways to set it up:
 
 | Way | Time | Where |
 |---|---|---|
