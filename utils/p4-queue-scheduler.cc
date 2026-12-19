@@ -178,6 +178,10 @@ P4StrictPriorityScheduler::GetDrops() const
 int
 P4StrictPriorityScheduler::SetCapacity(size_t port, size_t priority, size_t packets)
 {
+    if (priority >= m_nbPriorities)
+    {
+        return 1; // BMv2's queues would throw std::out_of_range
+    }
     m_queues->set_capacity(port, priority, packets);
     return 0;
 }
@@ -199,6 +203,10 @@ P4StrictPriorityScheduler::SetAllCapacities(size_t packets)
 int
 P4StrictPriorityScheduler::SetRate(size_t port, size_t priority, uint64_t pps)
 {
+    if (priority >= m_nbPriorities)
+    {
+        return 1;
+    }
     m_queues->set_rate(port, priority, pps);
     return 0;
 }
@@ -220,13 +228,13 @@ P4StrictPriorityScheduler::SetAllRates(uint64_t pps)
 size_t
 P4StrictPriorityScheduler::GetCapacity(size_t port, size_t priority) const
 {
-    return m_queues->get_capacity(port, priority);
+    return priority < m_nbPriorities ? m_queues->get_capacity(port, priority) : 0;
 }
 
 uint64_t
 P4StrictPriorityScheduler::GetRate(size_t port, size_t priority) const
 {
-    return m_queues->get_rate(port, priority);
+    return priority < m_nbPriorities ? m_queues->get_rate(port, priority) : 0;
 }
 
 } // namespace ns3
