@@ -244,6 +244,8 @@ main(int argc, char* argv[])
                         << k << " has " << k * k * k / 4 << " hosts");
     NS_ABORT_MSG_IF(frameSize < 64 || frameSize > 1518, "--frameSize must be 64 to 1518");
     NS_ABORT_MSG_IF(load <= 0 || load > 1, "--load must be above 0 and at most 1");
+    // 0 is "no limit" for ns-3's UdpClient: the flows would send until the end
+    NS_ABORT_MSG_IF(packets == 0, "--packets must be at least 1");
 
 #ifdef NS3_MTP
     if (threads)
