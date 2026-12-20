@@ -744,6 +744,69 @@ class TmCompletionInCallbackTest : public TestCase
 };
 
 // ---------------------------------------------------------------------------
+// 12. The fabric moves one frame of an input in the transfer time of the last
+//     one, with a backlog or without. (A frame that found the VOQs empty went
+//     through at once, also while the fabric still moved the frame before it:
+//     FabricRate applied only to frames that waited behind another one.)
+// ---------------------------------------------------------------------------
+class TmFabricRateTest : public TestCase
+{
+  public:
+    TmFabricRateTest()
+        : TestCase("TM: the fabric moves a frame only when it has moved the one before")
+    {
+    }
+
+    void DoRun() override
+    {
+        Ptr<P4TrafficManager> tm = MakeTm(2);
+        tm->SetAttribute("EventDriven", BooleanValue(true));
+        tm->SetAttribute("PortRate", DataRateValue(DataRate("10Gbps")));
+        // 1000 bytes take 8 ms
+        tm->SetAttribute("FabricRate", DataRateValue(DataRate("1Mbps")));
+        tm->TraceConnectWithoutContext("EgressEnqueue",
+                                       MakeCallback(&TmFabricRateTest::OnEgressEnqueue, this));
+
+        // Three frames at once: the second and third wait in the VOQ
+        for (uint32_t k = 0; k < 3; k++)
+        {
+            Simulator::Schedule(MilliSeconds(0), &TmFabricRateTest::Enqueue, this, tm);
+        }
+        // Three frames 1 ms apart: each finds the VOQs empty
+        for (uint32_t k = 0; k < 3; k++)
+        {
+            Simulator::Schedule(MilliSeconds(100 + k), &TmFabricRateTest::Enqueue, this, tm);
+        }
+        // A frame after the fabric has been idle goes through at once
+        Simulator::Schedule(MilliSeconds(200), &TmFabricRateTest::Enqueue, this, tm);
+        Simulator::Run();
+
+        const int64_t expected[] = {0, 8, 16, 100, 108, 116, 200};
+        NS_TEST_ASSERT_MSG_EQ(m_moved.size(), 7, "frames through the fabric");
+        for (size_t i = 0; i < 7; i++)
+        {
+            NS_TEST_EXPECT_MSG_EQ(m_moved[i].GetMilliSeconds(),
+                                  expected[i],
+                                  "frame " << i << " reached the egress queue at " << m_moved[i]);
+        }
+        Simulator::Destroy();
+    }
+
+  private:
+    void Enqueue(Ptr<P4TrafficManager> tm)
+    {
+        Enq(tm, 1000, 0, 1, 0);
+    }
+
+    void OnEgressEnqueue(uint32_t, uint32_t, uint8_t, uint32_t)
+    {
+        m_moved.push_back(Simulator::Now());
+    }
+
+    std::vector<Time> m_moved; ///< when each frame reached its egress queue
+};
+
+// ---------------------------------------------------------------------------
 // Suite
 // ---------------------------------------------------------------------------
 class P4TrafficManagerTestSuite : public TestSuite
@@ -765,6 +828,7 @@ class P4TrafficManagerTestSuite : public TestSuite
         AddTestCase(new TmDisposedTest, P4SIM_TEST_QUICK);
         AddTestCase(new TmDisposeInDropTraceTest, P4SIM_TEST_QUICK);
         AddTestCase(new TmCompletionInCallbackTest, P4SIM_TEST_QUICK);
+        AddTestCase(new TmFabricRateTest, P4SIM_TEST_QUICK);
     }
 };
 

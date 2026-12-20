@@ -233,7 +233,8 @@ simulation. The attributes of `P4SwitchNetDevice` set the timing:
   the links limit the traffic, as in a hardware switch. A resubmitted pass then
   takes no simulated time; without `PipelineDelay`, nor does a recirculated
   one, nor an egress clone that the egress drops again before it reaches a
-  port. A packet and its copies therefore go back into the pipeline
+  port (with `EnableVoqFabric` both take the transfer time of the fabric,
+  [traffic-manager.md](traffic-manager.md)). A packet and its copies therefore go back into the pipeline
   (resubmit, recirculation, egress clone) at most
   `P4SwitchCore::MAX_REENTRIES` (4096) times at one point in time. Further
   copies are dropped, with a warning on stderr, so that a program that passes

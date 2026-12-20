@@ -126,7 +126,9 @@ P4TrafficManager::GetTypeId()
                           MakeDataRateAccessor(&P4TrafficManager::m_portRate),
                           MakeDataRateChecker())
             .AddAttribute("FabricRate",
-                          "Fabric transfer rate.",
+                          "Fabric transfer rate: the largest frame of a fabric round sets, at "
+                          "this rate, the least time to the next round. The frame itself "
+                          "reaches its egress queue when its round starts.",
                           DataRateValue(DataRate("10Gbps")),
                           MakeDataRateAccessor(&P4TrafficManager::m_fabricRate),
                           MakeDataRateChecker())
@@ -276,6 +278,7 @@ P4TrafficManager::AllocateStructures()
         ev.Cancel();
     }
     m_fabricScheduled = false;
+    m_fabricFreeAt = Time(0);
 
     // TmItem is move-only, so the VOQ element type cannot be relocated by
     // vector::resize/assign (those instantiate a copy fallback).  Direct sized
@@ -502,7 +505,11 @@ P4TrafficManager::ScheduleFabricRound()
     // be arbitrated by the fabric, so the first round after the fabric goes idle
     // is delayed by the ingress pipeline delay in addition to the arbitration
     // delay.  (Re-arms from RunFabricRoundEvent add only the arbitration delay.)
-    m_fabricEvent = Simulator::Schedule(m_ingressPipelineDelay + m_fabricArbitrationDelay,
+    // The fabric may still transfer the frames of its last round, which left
+    // the VOQs empty: the next round starts when it is free, as with a backlog.
+    const Time now = Simulator::Now();
+    const Time ready = std::max(now + m_ingressPipelineDelay, m_fabricFreeAt);
+    m_fabricEvent = Simulator::Schedule(ready - now + m_fabricArbitrationDelay,
                                         &P4TrafficManager::RunFabricRoundEvent,
                                         this);
 }
@@ -530,11 +537,15 @@ P4TrafficManager::RunFabricRoundEvent()
         EnqueueToEgress(std::move(item));
     }
 
+    // The fabric is busy for this round's transfer, also when no frame waits
+    // for the next round (ScheduleFabricRound()).
+    const Time transfer = (maxBytes > 0) ? m_fabricRate.CalculateBytesTxTime(maxBytes) : Time(0);
+    m_fabricFreeAt = Simulator::Now() + transfer;
+
     // Re-arm the next round while there is still demand.  The next arbitration
     // happens after this round's fabric transfer plus the arbitration delay.
     if (AnyVoqNonEmpty())
     {
-        Time transfer = (maxBytes > 0) ? m_fabricRate.CalculateBytesTxTime(maxBytes) : Time(0);
         m_fabricScheduled = true;
         m_fabricEvent = Simulator::Schedule(m_fabricArbitrationDelay + transfer,
                                             &P4TrafficManager::RunFabricRoundEvent,

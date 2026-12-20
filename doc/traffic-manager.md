@@ -54,6 +54,24 @@ one packet per round. The policy is one virtual method,
 packets from the VOQs to the egress queues and the wire at the fabric and port
 rates. The v1model core uses this mode.
 
+**Fabric rate.** A round moves its frames at once and in parallel, and the
+fabric is then busy for the time that the largest of them takes at
+`FabricRate`. The next round starts when the fabric is free, whether its frames
+waited in the VOQs or arrive meanwhile. So an input sends, and an output
+receives, at most `FabricRate`.
+
+`FabricRate` is the least time between two rounds, not a delay of the frame: a
+frame reaches its egress queue when its round starts, so one that finds the
+fabric free is not delayed by `FabricRate`. Only the frames of later rounds
+wait. The fixed delays before a round are `IngressPipelineDelay` and
+`FabricArbitrationDelay`.
+
+A recirculated frame and an egress clone cross the fabric again, and each pass
+waits until the fabric is free of the pass before it. So a program that
+recirculates or clones without end does not reach the limit of passes at one
+point in time ([switch.md](switch.md)); the simulation goes on and ends at its
+stop time.
+
 **Completion-driven egress.** With `EgressCompletionDriven=true`, as set by the
 core, the TM hands a frame to the `TransmitCallback` and waits. The core runs
 the egress pipeline, sends the frame, and reports the outcome with
@@ -128,7 +146,7 @@ headers sends frames of another length, which the TM does not see.
 | `EgressPortLimit` | uint64 | 0 | Egress queues of one output port |
 | `EgressQueueLimit` | uint64 | 0 | Per egress queue `[out][prio]` |
 | `PortRate` | DataRate | 1Gbps | Serialisation rate of an output port; set by the core |
-| `FabricRate` | DataRate | 10Gbps | Transfer rate of the fabric |
+| `FabricRate` | DataRate | 10Gbps | Transfer rate of the fabric: the least time between two rounds, not a delay of a frame (section 2) |
 | `IngressPipelineDelay` | Time | 0 | Fixed delay before a fabric round |
 | `FabricArbitrationDelay` | Time | 0 | Fixed delay of each fabric round |
 | `EgressPipelineDelay` | Time | 0 | Fixed egress delay |
@@ -172,12 +190,12 @@ admitted, 6 is reported by the core after the dequeue:
 
 ## 6. Tests and examples
 
-`./test.py -s p4-traffic-manager` runs 13 unit tests of the TM alone: enqueue and
+`./test.py -s p4-traffic-manager` runs 14 unit tests of the TM alone: enqueue and
 dequeue, priority scheduling, VOQs that share an output, fabric matching, buffer
 drops, delay measurement, event-driven drain, egress strict priority, egress
 drops, the `Drop` trace of a drop after the dequeue, a disposed TM, a TM that the
-sink of its `Drop` trace disposes of and a datapath that reports a frame's
-outcome from the transmit callback. The
+sink of its `Drop` trace disposes of, a datapath that reports a frame's
+outcome from the transmit callback and the fabric rate. The
 three examples below check their results and exit with 1 if one is
 wrong; `test.py` runs them with their defaults. Each run starts one simulation,
 because BMv2 cannot be initialised twice in a process.
